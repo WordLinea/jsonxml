@@ -74,6 +74,24 @@ fn retain_namespaces_and_escaping() {
     assert!(encoded.contains("xmlns=\"\""));
     assert_eq!(parse(&stringify(&json).unwrap()).unwrap(), json);
 }
+
+#[test]
+fn stringify_sorts_nested_keys_and_preserves_array_order() {
+    let value = parse(r#"{"z":[2,1],"a":{"β":null,"a":true}}"#).unwrap();
+    assert_eq!(
+        stringify(&value).unwrap(),
+        r#"{"a":{"a":true,"β":null},"z":[2,1]}"#
+    );
+}
+
+#[test]
+fn stringify_escapes_keys_and_values_identically() {
+    let mut text = String::from("中文😀\"/\\");
+    text.extend('\0'..='\u{1f}');
+    let value = Value::Object([(text.clone(), Value::String(text))].into());
+    assert_eq!(stringify(&value).unwrap(), value.stringify().unwrap());
+}
+
 #[test]
 fn valid_names_and_reserved_bindings() {
     for input in [
