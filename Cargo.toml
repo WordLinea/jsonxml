@@ -9,7 +9,10 @@ readme = "README.md"
 license-file = "LICENSE"
 keywords = ["json", "xml", "xsd", "json-schema", "validation"]
 categories = ["parser-implementations", "encoding", "command-line-utilities"]
-include = ["src/**", "tests/**", "examples/**", "reports/**", "README.md", "LICENSE", "Cargo.lock"]
+include = [
+    "/src/**", "/tests/**", "/examples/**", "/reports/**",
+    "/docs/guide.md", "/README.md", "/LICENSE", "/Cargo.lock",
+]
 
 [dependencies]
 nimloth-xsd = "=0.3.0"

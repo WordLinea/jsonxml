@@ -93,6 +93,30 @@ fn stringify_escapes_keys_and_values_identically() {
 }
 
 #[test]
+fn direct_json_matches_the_editable_tree() {
+    for input in [
+        "<empty/>",
+        r#"<r z="2" a="1"><x id="007"/>before<b>bold</b> after</r>"#,
+        r#"<p xmlns="urn:p" xmlns:t="urn:t"><t:x t:a="&quot;&#10;">中文😀</t:x><y xmlns=""/></p>"#,
+        r#"<r>one&amp;two<![CDATA[<x>]]><!-- "a" --><?tag next?><?empty?></r>"#,
+        r#"<r xmlns:a="urn:u" xmlns:b="urn:u"><b:x a:k="v"/><a:x b:k="v"/></r>"#,
+    ] {
+        let document = xml::Document::parse(input).unwrap();
+        let expected = stringify(&document.to_value()).unwrap();
+        assert_eq!(document.to_json().unwrap(), expected, "{input}");
+    }
+}
+
+#[test]
+fn escaped_bytes_across_utf8_block_boundaries() {
+    for n in 0..=65 {
+        let text = format!("{}😀\"\\\n{}", "x".repeat(n), "界".repeat(24));
+        let value = Value::String(text);
+        assert_eq!(stringify(&value).unwrap(), value.stringify().unwrap());
+    }
+}
+
+#[test]
 fn valid_names_and_reserved_bindings() {
     for input in [
         r#"[{"a/b":[]}]"#,

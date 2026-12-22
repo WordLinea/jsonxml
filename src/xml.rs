@@ -1,6 +1,6 @@
 //! Ordered XML trees. Children reside in arrays, attributes under :@.
-use crate::{Object, Result, Value, obj, string, strval};
-use roxmltree::{Document, Node};
+use crate::{Object, Result, Value, json, obj, string, strval};
+use roxmltree::Node;
 use std::{borrow::Cow, collections::HashSet};
 
 /// Decode UTF-8 or UTF-16 with a byte order mark. Plain UTF-8 borrows the input.
@@ -29,62 +29,145 @@ pub fn decode(bytes: &[u8]) -> Result<Cow<'_, str>> {
 /// Read one XML document. Character data retains its position and whitespace.
 /// CDATA and entity references are represented by their decoded text.
 pub fn from_str(input: &str) -> Result<Value> {
-    let doc = Document::parse(input)?;
-    fn read(node: Node<'_, '_>, src: &str) -> Value {
-        let start = node.range().start + 1;
-        let tag = src[start..]
-            .split(|c: char| c.is_whitespace() || matches!(c, '>' | '/'))
-            .next()
-            .unwrap();
-        let mut attrs = Object::new();
-        for ns in node.namespaces() {
-            let parent = node
-                .parent_element()
-                .and_then(|n| n.lookup_namespace_uri(ns.name()));
-            if parent == Some(ns.uri()) {
-                continue;
-            }
-            let key = ns
-                .name()
-                .map(|p| format!("@_xmlns:{p}"))
-                .unwrap_or_else(|| "@_xmlns".to_owned());
-            attrs.insert(key, strval(ns.uri()));
-        }
-        for attr in node.attributes() {
-            attrs.insert(
-                format!("@_{}", &src[attr.range_qname()]),
-                strval(attr.value()),
-            );
-        }
-        let mut content = Vec::new();
-        for child in node.children() {
-            if child.is_element() {
-                content.push(read(child, src));
-            } else if child.is_text() {
-                content.push(obj([("#text", strval(child.text().unwrap_or_default()))]));
-            } else if child.is_comment() {
-                content.push(obj([(
-                    "#comment",
-                    strval(child.text().unwrap_or_default()),
-                )]));
-            } else if let Some(pi) = child.pi() {
-                content.push(obj([(
-                    "#pi",
-                    obj([
-                        ("name", strval(pi.target)),
-                        ("value", strval(pi.value.unwrap_or_default())),
-                    ]),
-                )]));
-            }
-        }
-        let mut result = Object::new();
-        result.insert(tag.to_owned(), Value::Array(content));
-        if !attrs.is_empty() {
-            result.insert(":@".into(), Value::Object(attrs));
-        }
-        Value::Object(result)
+    Ok(Document::parse(input)?.to_value())
+}
+
+/// A parsed XML tree borrowing its source. Use [Self::to_json] for conversion
+/// or [Self::to_value] to edit the ordered tree.
+pub struct Document<'input>(roxmltree::Document<'input>);
+
+impl<'input> Document<'input> {
+    /// Parse one XML document.
+    pub fn parse(input: &'input str) -> Result<Self> {
+        Ok(Self(roxmltree::Document::parse(input)?))
     }
-    Ok(Value::Array(vec![read(doc.root_element(), input)]))
+
+    /// Build the same editable tree as [from_str].
+    pub fn to_value(&self) -> Value {
+        Value::Array(vec![read(self.0.root_element())])
+    }
+
+    /// Write compact ordered JSON directly from the XML tree.
+    pub fn to_json(&self) -> Result<String> {
+        let mut out = String::with_capacity(self.0.input_text().len());
+        out.push('[');
+        write_node(&mut out, self.0.root_element(), &mut Vec::new())?;
+        out.push(']');
+        Ok(out)
+    }
+}
+
+fn tag<'a>(node: Node<'a, '_>) -> &'a str {
+    let name = node.tag_name();
+    if name.namespace().is_none() {
+        return name.name();
+    }
+    // The expanded name omits the original namespace prefix.
+    let src = node.document().input_text();
+    src[node.range().start + 1..]
+        .split(|c: char| c.is_whitespace() || matches!(c, '>' | '/'))
+        .next()
+        .unwrap()
+}
+
+type Attribute<'a> = (Cow<'a, str>, &'a str);
+
+fn attributes<'a>(node: Node<'a, '_>) -> impl Iterator<Item = Attribute<'a>> {
+    let src = node.document().input_text();
+    let namespaces = node.namespaces().filter_map(move |ns| {
+        let parent = node
+            .parent_element()
+            .and_then(|n| n.lookup_namespace_uri(ns.name()));
+        if parent == Some(ns.uri()) {
+            return None;
+        }
+        let name = match ns.name() {
+            Some(p) => Cow::Owned(format!("xmlns:{p}")),
+            None => Cow::Borrowed("xmlns"),
+        };
+        Some((name, ns.uri()))
+    });
+    namespaces.chain(
+        node.attributes()
+            .map(move |attr| (Cow::Borrowed(&src[attr.range_qname()]), attr.value())),
+    )
+}
+
+fn read(node: Node<'_, '_>) -> Value {
+    if let Some(pi) = node.pi() {
+        return obj([(
+            "#pi",
+            obj([
+                ("name", strval(pi.target)),
+                ("value", strval(pi.value.unwrap_or_default())),
+            ]),
+        )]);
+    }
+    if !node.is_element() {
+        let key = if node.is_comment() {
+            "#comment"
+        } else {
+            "#text"
+        };
+        return obj([(key, strval(node.text().unwrap_or_default()))]);
+    }
+    let attrs: Object = attributes(node)
+        .map(|(key, value)| (format!("@_{key}"), strval(value)))
+        .collect();
+    let mut result = Object::new();
+    result.insert(
+        tag(node).into(),
+        Value::Array(node.children().map(read).collect()),
+    );
+    if !attrs.is_empty() {
+        result.insert(":@".into(), Value::Object(attrs));
+    }
+    Value::Object(result)
+}
+
+fn write_node<'a>(
+    out: &mut String,
+    node: Node<'a, '_>,
+    attrs: &mut Vec<Attribute<'a>>,
+) -> Result<()> {
+    if node.is_text() {
+        out.push_str("{\"#text\":");
+        json::write_string(out, node.text().unwrap_or_default())?;
+        out.push('}');
+        return Ok(());
+    }
+    if !node.is_element() {
+        return json::write_value(out, &read(node));
+    }
+
+    // XML names need no JSON escaping. The attribute key sorts before every tag.
+    out.push('{');
+    attrs.extend(attributes(node));
+    if !attrs.is_empty() {
+        attrs.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        out.push_str("\":@\":{");
+        for (i, (key, value)) in attrs.drain(..).enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str("\"@_");
+            out.push_str(&key);
+            out.push_str("\":");
+            json::write_string(out, value)?;
+        }
+        out.push_str("},");
+    }
+    out.push('"');
+    out.push_str(tag(node));
+    out.push_str("\":[");
+    for (i, child) in node.children().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_node(out, child, attrs)?;
+    }
+    out.push_str("]}");
+    Ok(())
 }
 
 fn xml_char(c: char) -> bool {
