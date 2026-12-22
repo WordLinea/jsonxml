@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/WordLinea/jsonxml/v0.1.1/assets/kingfisher.png" width="112" height="112" alt="">
+  <img src="https://raw.githubusercontent.com/WordLinea/jsonxml/v0.1.2/assets/kingfisher.png" width="112" height="112" alt="">
 </p>
 
 <h1 align="center">jsonxml</h1>
@@ -7,14 +7,14 @@
 <p align="center">Convert XML to ordered JSON and back. Validate the result with XSD 1.1.</p>
 
 <p align="center">
-  <a href="https://crates.io/crates/jsonxml/0.1.1">crates.io</a> ·
-  <a href="https://docs.rs/jsonxml/0.1.1/jsonxml/">API docs</a> ·
-  <a href="https://github.com/WordLinea/jsonxml/releases/tag/v0.1.1">v0.1.1</a> ·
-  <a href="https://github.com/WordLinea/jsonxml/blob/v0.1.1/reports/xsd11.md">W3C test results</a> ·
-  <a href="https://github.com/WordLinea/jsonxml/blob/v0.1.1/LICENSE">MITNC-1.0</a>
+  <a href="https://crates.io/crates/jsonxml/0.1.2">crates.io</a> ·
+  <a href="https://docs.rs/jsonxml/0.1.2/jsonxml/">API docs</a> ·
+  <a href="https://github.com/WordLinea/jsonxml/releases/tag/v0.1.2">v0.1.2</a> ·
+  <a href="https://github.com/WordLinea/jsonxml/blob/v0.1.2/reports/xsd11.md">W3C test results</a> ·
+  <a href="https://github.com/WordLinea/jsonxml/blob/v0.1.2/LICENSE">MITNC-1.0</a>
 </p>
 
-![The text “Fly ”, a bold “due” and the text “ east.” become three ordered JSON nodes.](https://raw.githubusercontent.com/WordLinea/jsonxml/v0.1.1/assets/ordered.gif)
+![The text “Fly ”, a bold “due” and the text “ east.” become three ordered JSON nodes.](https://raw.githubusercontent.com/WordLinea/jsonxml/v0.1.2/assets/ordered.gif)
 
 **jsonxml** is a safe Rust library and CLI for working with XML in JSON. It keeps text and child elements in a single array so you can edit mixed content without losing the order.
 
@@ -25,13 +25,13 @@ Give it an XML Schema Definition (XSD) file to generate a **Draft 2020-12 JSON S
 Use Rust 1.88 or later. Add the library to your Rust project.
 
 ```sh
-cargo add jsonxml@0.1.1
+cargo add jsonxml@0.1.2
 ```
 
 To use the command line, install the binary from crates.io.
 
 ```sh
-cargo install jsonxml --version 0.1.1 --locked
+cargo install jsonxml --version 0.1.2 --locked
 ```
 
 ## Try a round trip
@@ -136,7 +136,7 @@ Use trusted schema files and catalogs. `Schema::from_path` resolves relative imp
 
 ## Compatibility
 
-The release build agreed with **41,176 of 41,389 eligible W3C XSD 1.1 expectations (99.49%)**. Four schemas were accepted against an invalid expectation, 104 were rejected against a valid expectation and 105 instances were blocked. Strict wildcard restrictions account for 195 of those 213 differences. See the [test breakdown and reproduction steps](https://github.com/WordLinea/jsonxml/blob/v0.1.1/reports/xsd11.md).
+The release build agreed with **41,176 of 41,389 eligible W3C XSD 1.1 expectations (99.49%)**. Four schemas were accepted against an invalid expectation, 104 were rejected against a valid expectation and 105 instances were blocked. Strict wildcard restrictions account for 195 of those 213 differences. See the [test breakdown and reproduction steps](https://github.com/WordLinea/jsonxml/blob/v0.1.2/reports/xsd11.md).
 
 This measures the XML engine. Separately, all 11,547 accepted single-document schemas expected to be valid produced a compilable JSON projection. A successful JSON check still needs a final XML check for XSD semantics.
 
@@ -156,4 +156,4 @@ For your own workload, supply one complete ordered tree per line. The benchmark 
 
 ## License
 
-jsonxml is available under the [MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/WordLinea/jsonxml/blob/v0.1.1/LICENSE). Independent users and companies may use, modify and sell the software. The license excludes Anthropic and the parties and systems defined in Section 2. Redistributed copies and derivatives must retain the required notices and the exclusion.
+jsonxml is available under the [MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/WordLinea/jsonxml/blob/v0.1.2/LICENSE). Independent users and companies may use, modify and sell the software. The license excludes Anthropic and the parties and systems defined in Section 2. Redistributed copies and derivatives must retain the required notices and the exclusion.

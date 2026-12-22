@@ -1,6 +1,6 @@
 [package]
 name = "jsonxml"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.88"
 description = "Convert XML to ordered JSON and back, generate JSON Schema from XSD and validate XML with XSD 1.1 in safe Rust"
