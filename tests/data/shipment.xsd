@@ -1,0 +1,12 @@
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:tags="urn:tags" xmlns="urn:log" targetNamespace="urn:log" elementFormDefault="qualified">
+  <xs:import namespace="urn:tags" schemaLocation="urn:library:tags"/>
+  <xs:include schemaLocation="ids.xsd"/>
+  <xs:element name="log">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element ref="tags:flag"/>
+        <xs:element name="id" type="LocalId"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

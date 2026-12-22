@@ -1,0 +1,7 @@
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:override schemaLocation="terms.xsd">
+    <xs:complexType name="Terms">
+      <xs:attribute name="revision" type="xs:positiveInteger" use="required"/>
+    </xs:complexType>
+  </xs:override>
+</xs:schema>
