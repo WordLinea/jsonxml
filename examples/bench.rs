@@ -1,6 +1,6 @@
 //! Measure pre-parsed documents, separately from file I/O, parsing and compilation.
 #![forbid(unsafe_code)]
-use jsonxml::{Catalog, Result, Schema, Validator, Value, parse, xml};
+use jsonxml::{Catalog, Result, Schema, Validator, Value, parse, stringify, xml};
 use std::{
     env, fs,
     hint::black_box,
@@ -56,6 +56,11 @@ fn main() -> Result<()> {
     measure("parse+validate", 51, || {
         for line in black_box(&input).lines() {
             assert!(v.is_valid(&parse(line).unwrap()))
+        }
+    });
+    measure("stringify", 101, || {
+        for d in black_box(&docs) {
+            black_box(stringify(d).unwrap());
         }
     });
     let xmls = docs

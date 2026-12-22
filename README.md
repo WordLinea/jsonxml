@@ -152,7 +152,7 @@ cargo run --release --locked --example bench -- \
   shipment.schema.json tests/data/shipment.xsd tests/data/catalog.json < order.json
 ```
 
-For your own workload, supply one complete ordered tree per line. The benchmark reports milliseconds per batch at p50 and p95 for pre-parsed JSON checks, JSON parsing plus validation, XML serialization and XML parsing plus XSD validation. It reports compilation and projection time separately.
+For your own workload, supply one complete ordered tree per line. The benchmark reports p50 and p95 milliseconds per batch for pre-parsed JSON checks, JSON parsing plus validation, JSON serialization (`stringify`), XML serialization (`serialize`) and XML parsing plus XSD validation. It reports compilation and projection time separately.
 
 ## License
 
