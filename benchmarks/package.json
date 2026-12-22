@@ -1,0 +1,8 @@
+{
+  "name": "jsonxml-benchmarks",
+  "private": true,
+  "dependencies": {
+    "fast-xml-parser": "5.12.1",
+    "xml-js": "1.6.11"
+  }
+}

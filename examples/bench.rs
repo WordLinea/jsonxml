@@ -1,4 +1,4 @@
-//! Measure pre-parsed documents, separately from file I/O, parsing and compilation.
+//! Benchmark XML conversion or validation of ordered JSON documents in memory.
 #![forbid(unsafe_code)]
 use jsonxml::{Catalog, Result, Schema, Validator, Value, parse, stringify, xml};
 use std::{
@@ -25,10 +25,34 @@ fn measure(name: &str, rounds: usize, mut run: impl FnMut()) {
         times[(rounds * 95).div_ceil(100) - 1]
     );
 }
+
+fn conversion(input: &str) -> Result<()> {
+    let doc = xml::Document::parse(input)?;
+    let tree = doc.to_value();
+    assert_eq!(doc.to_json()?, stringify(&tree)?);
+    measure("parse", 31, || {
+        black_box(xml::Document::parse(black_box(input)).unwrap());
+    });
+    measure("stringify", 31, || {
+        black_box(black_box(&doc).to_json().unwrap());
+    });
+    measure("xml-to-json", 31, || {
+        let doc = xml::Document::parse(black_box(input)).unwrap();
+        black_box(doc.to_json().unwrap());
+    });
+    measure("editable-tree-stringify", 31, || {
+        black_box(stringify(black_box(&tree)).unwrap());
+    });
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;
+    if args == ["--xml"] {
+        return conversion(&input);
+    }
     let docs = input.lines().map(parse).collect::<Result<Vec<Value>>>()?;
     if docs.is_empty() {
         return Err("expected one valid JSON document per line".into());
