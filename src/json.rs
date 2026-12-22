@@ -13,7 +13,7 @@ pub fn stringify(value: &Value) -> Result<String> {
     Ok(out)
 }
 
-fn write_value(out: &mut String, value: &Value) -> Result<()> {
+pub(crate) fn write_value(out: &mut String, value: &Value) -> Result<()> {
     match value {
         Value::String(s) => write_string(out, s)?,
         Value::Array(items) => {
@@ -26,8 +26,14 @@ fn write_value(out: &mut String, value: &Value) -> Result<()> {
             }
             out.push(']');
         }
-        // Text nodes and elements without attributes have just one key.
+        // Ordered XML nodes have one tag and, optionally, an attribute map.
         Value::Object(map) if map.len() <= 1 => write_object(out, map.iter())?,
+        Value::Object(map) if map.len() == 2 => {
+            let mut entries = map.iter();
+            let mut pair = [entries.next().unwrap(), entries.next().unwrap()];
+            pair.sort_unstable_by_key(|&(key, _)| key);
+            write_object(out, pair.into_iter())?;
+        }
         Value::Object(map) => {
             let mut entries: Vec<_> = map.iter().collect();
             entries.sort_unstable_by_key(|&(key, _)| key);
@@ -55,12 +61,36 @@ fn write_object<'a>(
     Ok(())
 }
 
-fn write_string(out: &mut String, s: &str) -> fmt::Result {
+fn needs_escape(byte: u8) -> bool {
+    (byte < 0x20) | (byte == b'"') | (byte == b'\\')
+}
+
+// Check whole blocks without branching per byte so LLVM can vectorize the scan.
+fn needs_escaping(s: &str) -> bool {
+    let (blocks, tail) = s.as_bytes().as_chunks::<32>();
+    blocks
+        .iter()
+        .any(|block| block.iter().fold(false, |any, &b| any | needs_escape(b)))
+        || tail.iter().copied().any(needs_escape)
+}
+
+#[inline]
+pub(crate) fn write_string(out: &mut String, s: &str) -> fmt::Result {
     out.push('"');
+    if needs_escaping(s) {
+        write_escaped(out, s)?;
+    } else {
+        out.push_str(s);
+    }
+    out.push('"');
+    Ok(())
+}
+
+fn write_escaped(out: &mut String, s: &str) -> fmt::Result {
     let mut start = 0;
     for (i, byte) in s.bytes().enumerate() {
         // Only ASCII bytes need escaping, so both slice boundaries are UTF-8 safe.
-        if !matches!(byte, b'"' | b'\\' | 0..=0x1f) {
+        if !needs_escape(byte) {
             continue;
         }
         out.push_str(&s[start..i]);
@@ -77,6 +107,5 @@ fn write_string(out: &mut String, s: &str) -> fmt::Result {
         start = i + 1;
     }
     out.push_str(&s[start..]);
-    out.push('"');
     Ok(())
 }

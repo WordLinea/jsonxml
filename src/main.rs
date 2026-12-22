@@ -34,7 +34,7 @@ fn run() -> Result<()> {
     let cmd = args.first().map(String::as_str).unwrap_or("help");
     let mut out = io::BufWriter::new(io::stdout().lock());
     match cmd {
-        "to-json" => writeln!(out, "{}", stringify(&xml::from_str(&stdin()?)?)?)?,
+        "to-json" => writeln!(out, "{}", xml::Document::parse(&stdin()?)?.to_json()?)?,
         "to-xml" => {
             let tree = parse(&stdin()?)?;
             let document = if args.len() > 1 {
