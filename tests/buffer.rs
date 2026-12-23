@@ -86,3 +86,57 @@ fn changing_lengths_match_full_serialization_after_every_edit() -> jsonxml::Resu
     }
     Ok(())
 }
+
+#[test]
+fn chunked_edits_preserve_utf8_and_untouched_storage() -> jsonxml::Result<()> {
+    let mut tree = Value::Array(vec![
+        Value::String("old".into()),
+        Value::String("雪😀".repeat(50_000)),
+        Value::String("end".into()),
+    ]);
+    let mut doc = JsonBuffer::new(&tree)?.into_chunked();
+    assert!(doc.chunks().len() > 2);
+    let tail = doc.chunks().last().unwrap().as_ptr();
+    tree[0] = Value::String("a longer label".into());
+    doc.replace("/0", &tree[0])?;
+    assert_eq!(tail, doc.chunks().last().unwrap().as_ptr());
+
+    assert!(doc.replace_text("/1", 1..7, "").is_err());
+    assert_eq!(doc.chunks().collect::<String>(), stringify(&tree)?);
+    doc.replace_text("/1", 70_000..210_000, "\n")?;
+    tree[1] = Value::String(format!(
+        "{}\n{}",
+        "雪😀".repeat(10_000),
+        "雪😀".repeat(20_000)
+    ));
+    assert_eq!(doc.chunks().collect::<String>(), stringify(&tree)?);
+
+    // The edited string contains an escape and spans several chunks.
+    doc.replace_text("/1", 70_000..70_001, "🌍")?;
+    tree[1] = Value::String(format!(
+        "{}🌍{}",
+        "雪😀".repeat(10_000),
+        "雪😀".repeat(20_000)
+    ));
+    doc.replace("/2", &Value::Null)?;
+    tree[2] = Value::Null;
+    assert_eq!(doc.chunks().collect::<String>(), stringify(&tree)?);
+    doc.replace("", &Value::Boolean(true))?;
+    assert!(doc.chunks().eq(["true"]));
+    Ok(())
+}
+
+#[test]
+fn chunked_growth_and_shrinking_match_contiguous_edits() -> jsonxml::Result<()> {
+    let tree = Value::Array(vec![Value::String(String::new()); 17]);
+    let mut flat = JsonBuffer::new(&tree)?;
+    let mut chunks = JsonBuffer::new(&tree)?.into_chunked();
+    for i in 0..60 {
+        let path = format!("/{}", i * 7 % 17);
+        let value = Value::String("a中".repeat([0, 16_384, 32_769, 100][i % 4]));
+        flat.replace(&path, &value)?;
+        chunks.replace(&path, &value)?;
+        assert_eq!(chunks.chunks().collect::<String>(), flat.as_str());
+    }
+    Ok(())
+}

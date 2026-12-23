@@ -5,7 +5,7 @@ use std::{
 };
 
 mod buffer;
-pub use buffer::JsonBuffer;
+pub use buffer::{ChunkedJson, JsonBuffer};
 
 /// Parse a JSON value. XML scalar values are always represented by strings.
 pub fn parse(input: &str) -> Result<Value> {

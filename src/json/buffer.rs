@@ -2,6 +2,9 @@ use super::{Index, needs_escape, parse, write_escaped, write_value};
 use crate::{Result, Value};
 use std::{borrow::Cow, ops::Range};
 
+mod chunks;
+pub use chunks::ChunkedJson;
+
 /// An indexed JSON string for repeated edits by JSON Pointer.
 ///
 /// The buffer owns its text and index. Changes to the original [Value] have
@@ -32,27 +35,26 @@ impl JsonBuffer {
         self.text
     }
 
+    /// Split the text once for consumers that can accept a sequence of slices.
+    /// Length-changing edits then move bytes only within the affected chunks.
+    pub fn into_chunked(self) -> ChunkedJson {
+        ChunkedJson::from(self)
+    }
+
     /// Replace an existing value by JSON Pointer. The empty pointer replaces
     /// the document. Escape `~` as `~0` and `/` as `~1` in object keys.
     /// An invalid pointer or unencodable value leaves the document unchanged.
     pub fn replace(&mut self, pointer: &str, value: &Value) -> Result<()> {
-        self.edit(pointer, Edit::Value(value))
+        self.layout
+            .edit(&mut self.text, pointer, Edit::Value(value))
     }
 
     /// Replace a UTF-8 byte range within a string. Offsets refer to the decoded
     /// string and must lie on character boundaries, as in `String::replace_range`.
     /// Strings containing JSON escapes are decoded and re-encoded individually.
     pub fn replace_text(&mut self, pointer: &str, range: Range<usize>, text: &str) -> Result<()> {
-        self.edit(pointer, Edit::Text(range, text))
-    }
-
-    fn edit(&mut self, pointer: &str, edit: Edit<'_>) -> Result<()> {
-        let mut tokens = pointer.split('/');
-        if tokens.next() != Some("") {
-            return Err("expected JSON Pointer".into());
-        }
-        let span = 0..self.text.len();
-        self.layout.edit(&mut self.text, span, tokens, edit)
+        self.layout
+            .edit(&mut self.text, pointer, Edit::Text(range, text))
     }
 }
 
@@ -100,9 +102,17 @@ impl Index for Layout {
 }
 
 impl Layout {
-    fn edit<'a>(
+    fn edit(&mut self, text: &mut impl Storage, pointer: &str, edit: Edit<'_>) -> Result<()> {
+        let mut tokens = pointer.split('/');
+        if tokens.next() != Some("") {
+            return Err("expected JSON Pointer".into());
+        }
+        self.descend(text, 0..text.len(), tokens, edit)
+    }
+
+    fn descend<'a>(
         &mut self,
-        text: &mut String,
+        text: &mut impl Storage,
         span: Range<usize>,
         mut tokens: impl Iterator<Item = &'a str>,
         edit: Edit<'_>,
@@ -119,14 +129,14 @@ impl Layout {
         let before = text.len();
         entry
             .layout
-            .edit(text, end - entry.len..end, tokens, edit)?;
+            .descend(text, end - entry.len..end, tokens, edit)?;
         if text.len() != before {
             children.resize(i, text.len() as isize - before as isize);
         }
         Ok(())
     }
 
-    fn apply(&mut self, text: &mut String, span: Range<usize>, edit: Edit<'_>) -> Result<()> {
+    fn apply(&mut self, text: &mut impl Storage, span: Range<usize>, edit: Edit<'_>) -> Result<()> {
         let next = match edit {
             Edit::Value(value) => JsonBuffer::new(value)?,
             Edit::Text(range, replacement) => {
@@ -135,15 +145,16 @@ impl Layout {
                 };
                 if span.len() == *len + 2 {
                     // With no escapes, decoded offsets map directly to the content.
-                    let body = &text[span.start + 1..span.end - 1];
-                    body.get(range.clone()).ok_or("invalid UTF-8 range")?;
+                    if range.start > range.end || range.end > *len {
+                        return Err("invalid UTF-8 range".into());
+                    }
                     let start = span.start + 1;
                     let encoded = encode_text(replacement)?;
-                    text.replace_range(start + range.start..start + range.end, &encoded);
+                    text.splice(start + range.start..start + range.end, &encoded)?;
                     *len = *len - range.len() + replacement.len();
                     return Ok(());
                 }
-                let Value::String(mut decoded) = parse(&text[span.clone()])? else {
+                let Value::String(mut decoded) = parse(&text.slice(span.clone()))? else {
                     unreachable!()
                 };
                 decoded.get(range.clone()).ok_or("invalid UTF-8 range")?;
@@ -151,8 +162,28 @@ impl Layout {
                 JsonBuffer::new(&Value::String(decoded))?
             }
         };
-        text.replace_range(span, &next.text);
+        text.splice(span, &next.text)?;
         *self = next.layout;
+        Ok(())
+    }
+}
+
+trait Storage {
+    fn len(&self) -> usize;
+    fn slice(&self, range: Range<usize>) -> Cow<'_, str>;
+    fn splice(&mut self, range: Range<usize>, replacement: &str) -> Result<()>;
+}
+
+impl Storage for String {
+    fn len(&self) -> usize {
+        self.len()
+    }
+    fn slice(&self, range: Range<usize>) -> Cow<'_, str> {
+        Cow::Borrowed(&self[range])
+    }
+    fn splice(&mut self, range: Range<usize>, replacement: &str) -> Result<()> {
+        self.get(range.clone()).ok_or("invalid UTF-8 range")?;
+        self.replace_range(range, replacement);
         Ok(())
     }
 }
