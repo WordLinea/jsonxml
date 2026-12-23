@@ -1,4 +1,4 @@
-//! Benchmark XML conversion or validation of ordered JSON documents in memory.
+//! Benchmark conversion, JSON serialization or validation in memory.
 #![forbid(unsafe_code)]
 use jsonxml::{Catalog, Result, Schema, Validator, Value, parse, stringify, xml};
 use std::{
@@ -46,12 +46,29 @@ fn conversion(input: &str) -> Result<()> {
     Ok(())
 }
 
+fn serialization(input: &str) -> Result<()> {
+    let tree = parse(input)?;
+    let output = stringify(&tree)?;
+    assert_eq!(parse(&output)?, tree);
+    measure("stringify", 101, || {
+        black_box(stringify(black_box(&tree)).unwrap());
+    });
+    measure("clone-string", 101, || {
+        black_box(black_box(&output).clone());
+    });
+    println!("matches_input={}", output == input);
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;
     if args == ["--xml"] {
         return conversion(&input);
+    }
+    if args == ["--json"] {
+        return serialization(&input);
     }
     let docs = input.lines().map(parse).collect::<Result<Vec<Value>>>()?;
     if docs.is_empty() {

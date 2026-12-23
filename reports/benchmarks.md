@@ -83,6 +83,17 @@ for run in 1 2 3; do node benchmarks/compare.mjs; done
 
 To time just the Rust stages on your own document, run `target/release/examples/bench --xml < input.xml`.
 
+## Editable JSON trees
+
+To compare `jsonxml::stringify` with Node.js `JSON.stringify`, run the standalone [serialization benchmark](../benchmarks/stringify.mjs).
+
+```sh
+cargo build --release --locked --example bench
+node benchmarks/stringify.mjs
+```
+
+Both runtimes parse the same compact JSON before timing. Each call serializes the entire tree. The driver checks the output byte for byte using fixtures with sorted keys, since Rust sorts keys and Node.js preserves insertion order for these objects. Each fixture gets five warm-ups and 101 timed calls. The separate `clone-string` measurement copies a finished Rust string into a fresh allocation to estimate the cost of moving the output bytes.
+
 ## Change since 0.1.1
 
 The [serialization change](https://github.com/WordLinea/jsonxml/pull/1) writes keys and strings into the output buffer and skips sorting for single-key objects. For 2,000 pre-parsed copies of the tree from `tests/data/order.xml`, median serialization time fell from **1.656 ms to 0.511 ms** per batch over 101 runs. This measures only `stringify`. The pull request includes the reproduction command.
