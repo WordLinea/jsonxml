@@ -1,0 +1,44 @@
+name: Bug report
+description: Report an XML conversion, schema validation or package problem.
+labels: [bug]
+body:
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Interface
+      options:
+        - Rust library
+        - CLI
+        - TypeScript / Node.js
+        - Browser / WebAssembly
+        - Python
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Package version and environment
+      placeholder: jsonxml-rs 0.1.3, Node.js 22, Linux x64
+    validations:
+      required: true
+  - type: textarea
+    id: reproducer
+    attributes:
+      label: Minimal reproducer
+      description: Include the command or code and a small XML, JSON or XSD fixture. Remove private data.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the output or full error message.
+    validations:
+      required: true
