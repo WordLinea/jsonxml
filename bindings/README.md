@@ -52,6 +52,8 @@ the Python source distribution. The final job checks the Python metadata
 and installs the npm archive assembled from all six addons and WebAssembly.
 
 For a release, the `bindings-v<version>` tag must match both package versions.
-The tag runs the same checks and publishes the wheels and source archive
-through the `pypi` environment. Publish the resulting `npm` artifact with
-`npm publish ./jsonxml-rs-<version>.tgz --access public`.
+The tag runs the same checks, then publishes the tested archives through
+the `npm` and `pypi` environments. Each registry trusts the GitHub Actions
+identity for `WordLinea/jsonxml`, workflow `bindings.yml`, and its own
+environment. The final job installs the exact version from both public
+registries and checks an XML round trip without publishing permissions.
