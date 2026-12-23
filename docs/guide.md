@@ -4,7 +4,7 @@
 
 Give it an XML Schema Definition (XSD) file to generate a **Draft 2020-12 JSON Schema** for that tree. Check the structure while editing or generating data, then validate the finished XML against the original XSD.
 
-[Quick start](#try-a-round-trip) · [Rust](#convert-xml-in-rust) · [Python, Node.js and Go](#use-the-cli-from-other-languages) · [CLI](#cli) · [Benchmarks](#benchmarks)
+[Quick start](#try-a-round-trip) · [Rust](#convert-xml-in-rust) · [TypeScript and Python](#typescript-and-python) · [Go](#use-the-cli-from-other-languages) · [CLI](#cli) · [Benchmarks](#benchmarks)
 
 ## Install
 
@@ -90,50 +90,25 @@ fn main() -> jsonxml::Result<()> {
 
 Compile `Schema` and `Validator` once and reuse them across threads. Use `schema.validate_xml(input)?` to check an XML string directly, or `schema.to_xml(&tree)?` to validate before returning XML.
 
+## TypeScript and Python
+
+The [npm package](https://github.com/WordLinea/jsonxml/tree/main/bindings/js)
+and [Python package](https://github.com/WordLinea/jsonxml/tree/main/bindings/python)
+use the same ordered tree. Both take a self-contained XSD string. For an XSD
+that imports local files, use the [CLI](#cli) or [Rust catalog](#offline-resolution).
+
+| Operation | TypeScript | Python |
+| --- | --- | --- |
+| Parse XML | `toJson(xml)` | `to_json(xml)` |
+| Serialize a tree | `toXml(tree)` | `to_xml(tree)` |
+| Compile an XSD | `new Schema(xsd)` | `Schema(xsd)` |
+| Validate XML | `schema.validate(xml)` | `schema.validate(xml)` |
+| Generate JSON Schema | `schema.jsonSchema()` | `schema.json_schema()` |
+| Serialize and validate | `schema.toXml(tree)` | `schema.to_xml(tree)` |
+
 ## Use the CLI from other languages
 
-Install the [CLI](#install) on your `PATH`. Pass the document on stdin, read the result from stdout and check the exit status. Diagnostics go to stderr. The examples below use only the standard library.
-
-<details>
-<summary><strong>Python</strong> · Edit text without losing inline markup</summary>
-
-```python
-import json
-import subprocess
-
-def convert(command, data):
-    return subprocess.run(
-        ["jsonxml", command], input=data, encoding="utf-8",
-        stdout=subprocess.PIPE, check=True,
-    ).stdout
-
-tree = json.loads(convert("to-json", "<p>Fly <b>due</b> east.</p>"))
-tree[0]["p"][2]["#text"] = " west."
-print(convert("to-xml", json.dumps(tree)), end="")
-# <p>Fly <b>due</b> west.</p>
-```
-
-</details>
-
-<details>
-<summary><strong>Node.js</strong> · Change an attribute and keep its leading zeros</summary>
-
-```js
-import { execFileSync } from "node:child_process";
-
-function convert(command, input) {
-  return execFileSync("jsonxml", [command], { input, encoding: "utf8" });
-}
-
-const tree = JSON.parse(convert("to-json", '<code id="007">A</code>'));
-tree[0][":@"]["@_id"] = "008";
-process.stdout.write(convert("to-xml", JSON.stringify(tree)));
-// <code id="008">A</code>
-```
-
-This synchronous example suits scripts. For a server or large output, use `spawn` and consume stdout and stderr as streams.
-
-</details>
+Install the [CLI](#install) on your `PATH`. Pass the document on stdin, read the result from stdout and check the exit status. Diagnostics go to stderr.
 
 <details>
 <summary><strong>Go</strong> · Decode attributes into a typed struct</summary>

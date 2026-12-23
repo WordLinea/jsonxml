@@ -1,0 +1,12 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { resolve } = require("node:path");
+const addon = require(resolve(process.argv[2]));
+const xsd = readFileSync(resolve(__dirname, "../../paragraph.xsd"), "utf8");
+const schema = new addon.Schema(xsd);
+const xml = '<p id="007">往 <b>东</b> 飞 🐦</p>';
+const json = addon.toJson(xml);
+assert.equal(addon.toXml(json), xml);
+assert.equal(schema.toXml(json), xml);
+assert.throws(() => schema.validate("<p><b/></p>"), /assertion/);
+assert.equal(JSON.parse(schema.jsonSchema()).$schema, "https://json-schema.org/draft/2020-12/schema");

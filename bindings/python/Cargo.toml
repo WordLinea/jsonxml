@@ -1,0 +1,14 @@
+[package]
+name = "jsonxml-python"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+jsonxml.workspace = true
+pyo3 = { version = "0.30", features = ["abi3-py39"] }

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "jsonxml"
+dynamic = ["version"]
+description = "Ordered XML ↔ JSON, XSD 1.1 validation and JSON Schema generation in Rust"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "LicenseRef-MITNC-1.0"
+license-files = ["LICENSE"]
+
+[project.urls]
+Repository = "https://github.com/WordLinea/jsonxml"
+
+[tool.maturin]
+module-name = "jsonxml._native"
