@@ -49,9 +49,12 @@ impl<'input> Document<'input> {
 
     /// Write compact ordered JSON directly from the XML tree.
     pub fn to_json(&self) -> Result<String> {
-        let mut out = String::with_capacity(self.0.input_text().len());
+        // Account for the JSON wrappers around short nodes as well as the text.
+        let input = self.0.input_text().len();
+        let overhead = self.0.descendants().len() * 12; // {"#text":""}
+        let mut out = String::with_capacity(input + overhead.min(input));
         out.push('[');
-        write_node(&mut out, self.0.root_element(), &mut Vec::new())?;
+        write_element(&mut out, self.0.root_element(), &mut Vec::new())?;
         out.push(']');
         Ok(out)
     }
@@ -72,25 +75,42 @@ fn tag<'a>(node: Node<'a, '_>) -> &'a str {
 
 type Attribute<'a> = (Cow<'a, str>, &'a str);
 
-fn attributes<'a>(node: Node<'a, '_>) -> impl Iterator<Item = Attribute<'a>> {
+// roxmltree exposes all in-scope bindings. Only a start tag containing
+// "xmlns" can change them. A quoted '>' is legal in an attribute value.
+fn may_declare_namespaces(node: Node<'_, '_>) -> bool {
+    if node.namespaces().len() == 0 {
+        return false;
+    }
+    let range = node.range();
+    let end = node.first_child().map_or(range.end, |c| c.range().start);
+    node.document().input_text()[range.start..end].contains("xmlns")
+}
+
+fn plain_attributes<'a>(node: Node<'a, '_>) -> impl ExactSizeIterator<Item = Attribute<'a>> {
     let src = node.document().input_text();
-    let namespaces = node.namespaces().filter_map(move |ns| {
-        let parent = node
-            .parent_element()
-            .and_then(|n| n.lookup_namespace_uri(ns.name()));
-        if parent == Some(ns.uri()) {
-            return None;
-        }
-        let name = match ns.name() {
-            Some(p) => Cow::Owned(format!("xmlns:{p}")),
-            None => Cow::Borrowed("xmlns"),
-        };
-        Some((name, ns.uri()))
-    });
-    namespaces.chain(
-        node.attributes()
-            .map(move |attr| (Cow::Borrowed(&src[attr.range_qname()]), attr.value())),
-    )
+    node.attributes()
+        .map(move |attr| (Cow::Borrowed(&src[attr.range_qname()]), attr.value()))
+}
+
+fn attributes<'a>(node: Node<'a, '_>) -> impl Iterator<Item = Attribute<'a>> {
+    let namespaces = may_declare_namespaces(node)
+        .then(|| node.namespaces())
+        .into_iter()
+        .flatten()
+        .filter_map(move |ns| {
+            let parent = node
+                .parent_element()
+                .and_then(|n| n.lookup_namespace_uri(ns.name()));
+            if parent == Some(ns.uri()) {
+                return None;
+            }
+            let name = match ns.name() {
+                Some(p) => Cow::Owned(format!("xmlns:{p}")),
+                None => Cow::Borrowed("xmlns"),
+            };
+            Some((name, ns.uri()))
+        });
+    namespaces.chain(plain_attributes(node))
 }
 
 fn read(node: Node<'_, '_>) -> Value {
@@ -125,37 +145,19 @@ fn read(node: Node<'_, '_>) -> Value {
     Value::Object(result)
 }
 
-fn write_node<'a>(
+fn write_element<'a>(
     out: &mut String,
     node: Node<'a, '_>,
     attrs: &mut Vec<Attribute<'a>>,
 ) -> Result<()> {
-    if node.is_text() {
-        out.push_str("{\"#text\":");
-        json::write_string(out, node.text().unwrap_or_default())?;
-        out.push('}');
-        return Ok(());
-    }
-    if !node.is_element() {
-        return json::write_value(out, &read(node));
-    }
-
-    // XML names need no JSON escaping. The attribute key sorts before every tag.
     out.push('{');
-    attrs.extend(attributes(node));
-    if !attrs.is_empty() {
+    // XML names need no JSON escaping. The attribute key sorts before every tag.
+    if node.namespaces().len() == 0 && node.attributes().len() <= 1 {
+        write_attributes(out, plain_attributes(node))?;
+    } else {
+        attrs.extend(attributes(node));
         attrs.sort_unstable_by(|a, b| a.0.cmp(&b.0));
-        out.push_str("\":@\":{");
-        for (i, (key, value)) in attrs.drain(..).enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            out.push_str("\"@_");
-            out.push_str(&key);
-            out.push_str("\":");
-            json::write_string(out, value)?;
-        }
-        out.push_str("},");
+        write_attributes(out, attrs.drain(..))?;
     }
     out.push('"');
     out.push_str(tag(node));
@@ -164,9 +166,47 @@ fn write_node<'a>(
         if i > 0 {
             out.push(',');
         }
-        write_node(out, child, attrs)?;
+        if child.is_element() {
+            write_element(out, child, attrs)?;
+        } else if let Some(pi) = child.pi() {
+            out.push_str("{\"#pi\":{\"name\":");
+            json::write_string(out, pi.target)?;
+            out.push_str(",\"value\":");
+            json::write_string(out, pi.value.unwrap_or_default())?;
+            out.push_str("}}");
+        } else {
+            out.push_str(if child.is_text() {
+                "{\"#text\":"
+            } else {
+                "{\"#comment\":"
+            });
+            json::write_string(out, child.text().unwrap_or_default())?;
+            out.push('}');
+        }
     }
     out.push_str("]}");
+    Ok(())
+}
+
+#[inline]
+fn write_attributes<'a>(
+    out: &mut String,
+    entries: impl ExactSizeIterator<Item = Attribute<'a>>,
+) -> Result<()> {
+    if entries.len() == 0 {
+        return Ok(());
+    }
+    out.push_str("\":@\":{");
+    for (i, (key, value)) in entries.enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str("\"@_");
+        out.push_str(&key);
+        out.push_str("\":");
+        json::write_string(out, value)?;
+    }
+    out.push_str("},");
     Ok(())
 }
 
