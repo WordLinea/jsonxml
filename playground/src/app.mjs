@@ -7,22 +7,35 @@ let mode = "convert", direction = "xml", worker, ready = false;
 let request = 0, timer, deadline, pending = false, lastOutput = "";
 const encoder = new TextEncoder();
 const drafts = { xml: samples.mixed.xml, json: "", xsd: samples.mixed.xsd };
-const escape = (text) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-
 function highlight(text, language) {
-  const pattern = language === "json"
-    ? /"(?:\\.|[^"\\])*"\s*:|"(?:\\.|[^"\\])*"|\b(?:true|false|null|-?\d+(?:\.\d+)?)\b/g
-    : /<!--[\s\S]*?-->|<[^>]*>/g;
-  let html = "", end = 0;
-  for (const match of text.matchAll(pattern)) {
-    html += escape(text.slice(end, match.index));
-    const cls = language === "json"
-      ? (match[0].endsWith(":") ? "key" : match[0].startsWith('"') ? "string" : "number")
-      : (match[0].startsWith("<!--") ? "comment" : "tag");
-    html += `<span class="syntax-${cls}">${escape(match[0])}</span>`;
-    end = match.index + match[0].length;
+  const fragment = document.createDocumentFragment();
+  const token = (value, kind) => {
+    const span = document.createElement("span");
+    span.className = `syntax-${kind}`;
+    span.textContent = value;
+    fragment.append(span);
+  };
+  let end = 0;
+  if (language === "json") {
+    const pattern = /"(?:\\.|[^"\\])*"\s*:|"(?:\\.|[^"\\])*"|\b(?:true|false|null|-?\d+(?:\.\d+)?)\b/g;
+    for (const match of text.matchAll(pattern)) {
+      fragment.append(document.createTextNode(text.slice(end, match.index)));
+      token(match[0], match[0].endsWith(":") ? "key" : match[0].startsWith('"') ? "string" : "number");
+      end = match.index + match[0].length;
+    }
+  } else {
+    let start;
+    while ((start = text.indexOf("<", end)) !== -1) {
+      const comment = text.startsWith("<!--", start);
+      const close = text.indexOf(comment ? "-->" : ">", start + 1);
+      if (close === -1) break;
+      fragment.append(document.createTextNode(text.slice(end, start)));
+      end = close + (comment ? 3 : 1);
+      token(text.slice(start, end), comment ? "comment" : "tag");
+    }
   }
-  return html + escape(text.slice(end)) + "\n";
+  fragment.append(document.createTextNode(text.slice(end) + "\n"));
+  return fragment;
 }
 
 function paint(id) {
@@ -30,7 +43,8 @@ function paint(id) {
   const language = id === "input" ? (mode === "convert" && direction === "json" ? "json" : "xml")
     : (mode === "convert" && direction === "json" ? "xml" : "json");
   // Avoid expensive highlighting for large documents while keeping them editable.
-  $(id + "-highlight").innerHTML = el.value.length < 100000 ? highlight(el.value, language) : escape(el.value) + "\n";
+  if (el.value.length < 100000) $(id + "-highlight").replaceChildren(highlight(el.value, language));
+  else $(id + "-highlight").textContent = el.value + "\n";
   $(id + "-lines").textContent = Array.from({ length: Math.min(el.value.split("\n").length, 10000) }, (_, i) => i + 1).join("\n");
   $(id + "-size").textContent = `${encoder.encode(el.value).length.toLocaleString()} B`;
   syncScroll(id);
