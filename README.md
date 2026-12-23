@@ -7,6 +7,14 @@
 <p align="center"><strong>Edit XML as JSON without losing the order of text and elements.</strong></p>
 
 <p align="center">
+  <a href="https://github.com/WordLinea/jsonxml/actions/workflows/ci.yml"><img src="https://github.com/WordLinea/jsonxml/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://crates.io/crates/jsonxml"><img src="https://img.shields.io/crates/v/jsonxml?color=087f8c" alt="crates.io version"></a>
+  <a href="https://www.npmjs.com/package/jsonxml-rs"><img src="https://img.shields.io/npm/v/jsonxml-rs?color=087f8c" alt="npm version"></a>
+  <a href="https://pypi.org/project/jsonxml/"><img src="https://img.shields.io/pypi/v/jsonxml?color=087f8c" alt="PyPI version"></a>
+  <a href="https://docs.rs/jsonxml/"><img src="https://img.shields.io/docsrs/jsonxml?label=Rust%20API" alt="Rust API documentation"></a>
+</p>
+
+<p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#validation">XSD 1.1</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
@@ -15,6 +23,18 @@
 </p>
 
 ![“Fly ”, the bold word “due” and “ east.” stay in order across XML and JSON.](https://raw.githubusercontent.com/WordLinea/jsonxml/v0.1.2/assets/ordered.gif)
+
+**One ordered tree across Rust, TypeScript, Python and the browser.** Convert
+XML to editable JSON, generate a JSON Schema from XSD, and validate the finished
+XML with the same Rust engine.
+
+| What you need | What jsonxml provides |
+| --- | --- |
+| Edit documents with inline markup | Text and child elements stay in document order |
+| Preserve identifiers and attribute values | Strings stay strings, including `007` |
+| Guide structured edits or generation | Draft 2020-12 JSON Schema generated from XSD |
+| Check the resulting XML | Reusable XSD 1.1 validation, including XPath assertions |
+| Use the same model across runtimes | Rust library, CLI, Node.js, Python and WebAssembly |
 
 ## Quick start
 
@@ -96,6 +116,12 @@ The Rust core and its eight locked dependencies forbid unsafe Rust. The
 cargo test --locked
 cargo test --locked --example w3c
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for binding checks, bug reports and pull
+requests. Ask usage questions and share integrations in
+[Discussions](https://github.com/WordLinea/jsonxml/discussions), or report a
+reproducible bug through the [issue forms](https://github.com/WordLinea/jsonxml/issues/new/choose).
+Report vulnerabilities through the [security policy](SECURITY.md).
 
 ## License
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and integration help
+    url: https://github.com/WordLinea/jsonxml/discussions
+    about: Ask how to use jsonxml or share your integration.
+  - name: Report a security vulnerability
+    url: https://github.com/WordLinea/jsonxml/security/advisories/new
+    about: Send a private report to the maintainers.

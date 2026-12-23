@@ -1,0 +1,42 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories:
+      - /
+      - /bindings
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      rust-patch-and-minor:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build
+  - package-ecosystem: npm
+    directories:
+      - /bindings/js
+      - /benchmarks
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      npm-patch-and-minor:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build
+  - package-ecosystem: pip
+    directory: /bindings/python
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: build
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
