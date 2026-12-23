@@ -2,7 +2,14 @@
 
 The [TypeScript](js/README.md) and [Python](python/README.md) packages use the
 Rust library directly. The examples below run from the repository root with a
-stable Rust toolchain. Both packages are available as local builds.
+stable Rust toolchain.
+
+| Target | Node.js | Python |
+| --- | --- | --- |
+| Linux · glibc 2.28+ | x64, ARM64 | x64, ARM64 |
+| macOS | Intel, Apple silicon | Intel, Apple silicon |
+| Windows | x64, ARM64 | x64, ARM64 |
+| Browser | WebAssembly via `jsonxml-rs/web` | — |
 
 ## TypeScript
 
@@ -35,3 +42,16 @@ To create a wheel and source distribution, run
 `python -m pip install 'maturin>=1.9,<2'`, then run
 `maturin build --release --locked --sdist` in `bindings/python`.
 The artifacts are written to `bindings/target/wheels`.
+
+## Release builds
+
+The [package workflow](../.github/workflows/bindings.yml) runs on
+`release/bindings-*` branches. Each runner loads its Node.js addon and tests
+the installed Python wheel. A separate job builds WebAssembly and installs
+the Python source distribution. The final job checks the Python metadata
+and installs the npm archive assembled from all six addons and WebAssembly.
+
+For a release, the `bindings-v<version>` tag must match both package versions.
+The tag runs the same checks and publishes the wheels and source archive
+through the `pypi` environment. Publish the resulting `npm` artifact with
+`npm publish ./jsonxml-rs-<version>.tgz --access public`.

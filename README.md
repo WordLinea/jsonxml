@@ -4,22 +4,78 @@
 
 <h1 align="center">jsonxml</h1>
 
-<p align="center"><strong>XML ↔ ordered JSON</strong> · XSD 1.1 validation · JSON Schema generation</p>
+<p align="center"><strong>Edit XML as JSON without losing the order of text and elements.</strong></p>
 
 <p align="center">
-  <a href="https://crates.io/crates/jsonxml/0.1.2">crates.io</a> ·
-  <a href="https://docs.rs/jsonxml/0.1.2/jsonxml/">Rust</a> ·
-  <a href="https://github.com/WordLinea/jsonxml/tree/main/bindings">TypeScript · Python</a> ·
-  <a href="https://github.com/WordLinea/jsonxml/blob/v0.1.2/docs/guide.md#use-the-cli-from-other-languages">Go</a> ·
-  <a href="https://github.com/WordLinea/jsonxml/blob/v0.1.2/docs/guide.md#cli">CLI</a> ·
-  <a href="https://github.com/WordLinea/jsonxml/releases/tag/v0.1.2">v0.1.2</a>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#validation">XSD 1.1</a> ·
+  <a href="#benchmarks">Benchmarks</a> ·
+  <a href="docs/guide.md">Guide</a> ·
+  <a href="https://docs.rs/jsonxml/">Rust API</a>
 </p>
 
 ![“Fly ”, the bold word “due” and “ east.” stay in order across XML and JSON.](https://raw.githubusercontent.com/WordLinea/jsonxml/v0.1.2/assets/ordered.gif)
 
-## 4 million records per second
+## Quick start
 
-XML → JSON on 2,000 records. **9.0×** the throughput of fast-xml-parser with the same ordered JSON tree.
+In `<p>Fly <b>due</b> east.</p>`, the spaces on either side of the bold word
+belong to different text nodes. **jsonxml** keeps all three children in one array.
+
+```json
+[{"p": [
+  {"#text": "Fly "},
+  {"b": [{"#text": "due"}]},
+  {"#text": " east."}
+]}]
+```
+
+| Interface | Install | Example |
+| --- | --- | --- |
+| TypeScript · Node.js | `npm install jsonxml-rs` | [Edit an attribute](bindings/js/README.md#edit-an-attribute) |
+| Browser | `npm install jsonxml-rs` | [Load WebAssembly](bindings/js/README.md#browser) |
+| Python | `python -m pip install jsonxml` | [Edit mixed content](bindings/python/README.md#edit-mixed-content) |
+| Rust | `cargo add jsonxml` | [Borrow an XML document](docs/guide.md#convert-xml-in-rust) |
+| CLI | `cargo install jsonxml --locked` | [Pipe XML through JSON](docs/guide.md#try-a-round-trip) |
+
+Change the last text node and the inline markup stays in place.
+
+```python
+from jsonxml import to_json, to_xml
+
+tree = to_json("<p>Fly <b>due</b> east.</p>")
+tree[0]["p"][2]["#text"] = " west."
+print(to_xml(tree))  # <p>Fly <b>due</b> west.</p>
+```
+
+Attributes live under `:@`. Their names start with `@_` and their values stay
+strings, so an ID like `007` keeps its leading zeros.
+
+## Validation
+
+Compile an XSD once and reuse it across documents. Generate a Draft 2020-12
+JSON Schema to guide edits, then validate the XML to enforce constraints such
+as XPath assertions and element order.
+
+```ts
+import { Schema, toJson } from "jsonxml-rs";
+
+const schema = new Schema(`<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="count" type="xs:positiveInteger"/>
+</xs:schema>`);
+
+const shape = schema.jsonSchema();
+const xml = schema.toXml(toJson("<count>3</count>"));
+```
+
+The XML engine matched **41,176 of 41,389** W3C XSD 1.1 expectations
+([99.49%](reports/xsd11.md)). See [validation coverage](docs/guide.md#what-each-check-covers)
+for details on JSON Schema approximations and XML round trips.
+
+## Benchmarks
+
+The Rust library converted 2,000 records to compact JSON in **0.492 ms**,
+about **4 million records per second**. On this fixture it produced the same
+ordered tree as fast-xml-parser at 9.0× the throughput.
 
 | XML input | jsonxml | fast-xml-parser | xml-js |
 | --- | ---: | ---: | ---: |
@@ -27,23 +83,21 @@ XML → JSON on 2,000 records. **9.0×** the throughput of fast-xml-parser with 
 | 2,000 mixed paragraphs | **0.768 ms** | 5.178 ms | 4.800 ms |
 | 140 KB of text | **0.224 ms** | 0.788 ms | 0.801 ms |
 
-Apple M4 · In-memory medians · [Stages, p95 and reproduction](https://github.com/WordLinea/jsonxml/blob/v0.1.2/reports/benchmarks.md)
+Median times on an Apple M4, from XML in memory to a JSON string. Creating
+objects in JavaScript or Python adds work outside these timings.
+[Methodology, p95 and reproduction](reports/benchmarks.md)
 
-**[99.49% W3C XSD 1.1 agreement](https://github.com/WordLinea/jsonxml/blob/v0.1.2/reports/xsd11.md)** · 41,176 / 41,389 expectations · **8/8** locked dependencies forbid unsafe Rust
+## Development
 
-## Try it
+The Rust core and its eight locked dependencies forbid unsafe Rust. The
+[language bindings](bindings/README.md) have their own Cargo workspace.
 
 ```sh
-cargo install jsonxml --version 0.1.2 --locked
-printf '%s' '<p>Fly <b>due</b> east.</p>' | jsonxml to-json
+cargo test --locked
+cargo test --locked --example w3c
 ```
 
-```json
-[{"p":[{"#text":"Fly "},{"b":[{"#text":"due"}]},{"#text":" east."}]}]
-```
+## License
 
-[Add to Rust](https://github.com/WordLinea/jsonxml/blob/v0.1.2/docs/guide.md#install) · [Round trip](https://github.com/WordLinea/jsonxml/blob/v0.1.2/docs/guide.md#try-a-round-trip) · [Validate with XSD](https://github.com/WordLinea/jsonxml/blob/v0.1.2/docs/guide.md#use-a-schema-in-rust)
-
-## [MIT + NO CLAUDE](https://github.com/WordLinea/jsonxml/blob/v0.1.2/LICENSE)
-
-Commercial use welcome. Section 2 excludes Anthropic and the other parties and systems it defines.
+[MIT + NO CLAUDE](LICENSE) permits commercial use subject to the exclusions
+in Section 2. Redistributed copies must retain the notices and exclusions.
