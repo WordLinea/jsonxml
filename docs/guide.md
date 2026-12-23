@@ -77,6 +77,25 @@ Borrowing the output costs O(1). A change in encoded length can move the remaini
 
 For one result after many edits, change a `Value` and call `stringify` once. This avoids the index and its storage for each child and object key. [Compare the costs](https://github.com/WordLinea/jsonxml/blob/v0.1.4/reports/edits.md).
 
+### Stream a large document
+
+If the destination accepts slices, split the buffer once. A growing field near the start of a large document then moves bytes within the affected chunks. Iterate the chunks in order to write the complete JSON.
+
+```rust
+use jsonxml::{JsonBuffer, Value, parse};
+use std::io::Write;
+
+let mut doc = JsonBuffer::new(&parse(r#"{"status":"new"}"#)?)?.into_chunked();
+doc.replace("/status", &Value::String("processed".into()))?;
+let mut out = std::io::stdout().lock();
+for part in doc.chunks() {
+    out.write_all(part.as_bytes())?;
+}
+# jsonxml::Result::Ok(())
+```
+
+Splitting a large buffer copies the text into UTF-8 chunks once. Each slice can end inside a JSON token. Locating an edit scans chunk lengths, and edits spanning several chunks rebuild the affected region. Borrowing slices avoids joining them. Reading or transmitting every byte still takes time proportional to the document size. [Large-document measurements](https://github.com/WordLinea/jsonxml/blob/v0.1.4/reports/large-edits.md).
+
 ## Use a schema in Rust
 
 This schema requires one bold element. An XSD 1.1 assertion also requires the text inside it to have at least one character.

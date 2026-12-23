@@ -111,11 +111,14 @@ on the same 2,000-record ordered tree.
 Apple M4 medians from XML in memory to JSON text.
 [Methodology, p95 and reproduction](reports/benchmarks.md)
 
-**Repeated edits in Rust.** On 2,000 records, [`JsonBuffer`](docs/guide.md#edit-json-incrementally-in-rust)
-updates one field and returns a borrowed JSON string in **1.12 µs** after indexing.
-Against an edit plus Node.js `JSON.stringify` (214 µs), that's **191×** after
-setup and **19×** including setup across 64 edits.
-[Setup, snapshots and all seven workloads](reports/edits.md)
+**Repeated edits in Rust.** Change the first label and read the complete JSON.
+
+| Indexed document | [`JsonBuffer`](docs/guide.md#edit-json-incrementally-in-rust) · borrowed string | Node.js · edit + `JSON.stringify` |
+| --- | ---: | ---: |
+| 41,797 W3C documents · 47.9 MiB | **0.96 ms** | 104.70 ms |
+| 1,000,000 objects · 122 MiB | **2.90 ms** | 53.79 ms |
+
+[Setup, peak memory and chunked output](reports/large-edits.md) · [64-edit sessions](reports/edits.md)
 
 ## Development
 
