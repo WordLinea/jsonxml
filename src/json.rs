@@ -22,6 +22,9 @@ pub fn stringify(value: &Value) -> Result<String> {
 // Both paths use the same encoder. One-shot serialization records no offsets.
 trait Index: Sized {
     fn new(value: &Value) -> Self;
+    fn defer_children(&self) -> bool {
+        false
+    }
     fn push(&mut self, key: Option<&str>, span: Range<usize>, child: Self);
 }
 
@@ -32,7 +35,22 @@ impl Index for () {
 
 fn write_value<I: Index>(out: &mut String, value: &Value) -> Result<I> {
     let mut index = I::new(value);
+    if index.defer_children() {
+        write_value::<()>(out, value)?;
+        return Ok(index);
+    }
     match value {
+        Value::Null => out.push_str("null"),
+        Value::Boolean(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Number(n) if n.is_finite() => {
+            // Preserve negative zero and the shortest decimal spelling of large floats.
+            let integer = *n as i64;
+            if n.abs() < (1_u64 << 53) as f64 && n.to_bits() == (integer as f64).to_bits() {
+                write!(out, "{integer}")?;
+            } else {
+                write!(out, "{n}")?;
+            }
+        }
         Value::String(s) => write_string(out, s)?,
         Value::Array(items) => {
             let base = out.len();
@@ -47,20 +65,24 @@ fn write_value<I: Index>(out: &mut String, value: &Value) -> Result<I> {
             }
             out.push(']');
         }
-        // Ordered XML nodes have one tag and, optionally, an attribute map.
+        // Small objects dominate both ordered XML nodes and tabular records.
         Value::Object(map) if map.len() <= 1 => write_object(out, map.iter(), &mut index)?,
-        Value::Object(map) if map.len() == 2 => {
+        Value::Object(map) if map.len() <= 8 => {
             let mut entries = map.iter();
-            let mut pair = [entries.next().unwrap(), entries.next().unwrap()];
-            pair.sort_unstable_by_key(|&(key, _)| key);
-            write_object(out, pair.into_iter(), &mut index)?;
+            let mut slots = [entries.next().unwrap(); 8];
+            let members = &mut slots[..map.len()];
+            for (slot, entry) in members[1..].iter_mut().zip(entries) {
+                *slot = entry;
+            }
+            members.sort_unstable_by_key(|&(key, _)| key);
+            write_object(out, members.iter().copied(), &mut index)?;
         }
         Value::Object(map) => {
             let mut entries: Vec<_> = map.iter().collect();
             entries.sort_unstable_by_key(|&(key, _)| key);
             write_object(out, entries.into_iter(), &mut index)?;
         }
-        _ => out.push_str(&value.stringify()?),
+        Value::Number(_) => out.push_str(&value.stringify()?),
     }
     Ok(index)
 }

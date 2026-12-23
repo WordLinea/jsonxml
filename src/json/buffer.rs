@@ -1,8 +1,13 @@
 use super::{Index, needs_escape, parse, write_escaped, write_value};
 use crate::{Result, Value};
-use std::{borrow::Cow, ops::Range};
+use std::{
+    borrow::Cow,
+    collections::{HashMap, VecDeque},
+    ops::Range,
+};
 
 mod chunks;
+mod scan;
 pub use chunks::ChunkedJson;
 
 /// An indexed JSON string for repeated edits by JSON Pointer.
@@ -18,7 +23,22 @@ pub struct JsonBuffer {
 }
 
 impl JsonBuffer {
-    /// Encode once, recording the byte range of each child in its parent.
+    /// Validate and index an owned JSON string in place. Keeps key order,
+    /// number spelling and inner whitespace. Outer whitespace is trimmed.
+    /// Accepts up to 256 nested containers. For duplicate keys, pointers
+    /// address the last member, matching [crate::parse].
+    ///
+    /// The full input is validated before returning. Small nested containers
+    /// are indexed on first use with a bounded cache for sibling records.
+    pub fn from_json(mut text: String) -> Result<Self> {
+        text.truncate(text.trim_end_matches(scan::whitespace).len());
+        let start = text.len() - text.trim_start_matches(scan::whitespace).len();
+        text.drain(..start);
+        let layout = scan::index(&text)?;
+        Ok(Self { text, layout })
+    }
+
+    /// Encode a value with sorted keys and an index for repeated edits.
     pub fn new(value: &Value) -> Result<Self> {
         let mut text = String::new();
         let layout = write_value(&mut text, value)?;
@@ -66,21 +86,47 @@ enum Edit<'a> {
 enum Layout {
     Scalar,
     Text(usize),
-    Container(Children),
+    Deferred,
+    Container(Box<Children>),
 }
 
+#[derive(Default)]
 struct Children {
     entries: Vec<Entry>,
+    keys: HashMap<Box<str>, usize>,
+    last_end: usize,
+    recent: VecDeque<usize>,
 }
 
 struct Entry {
-    key: Option<Box<str>>,
     len: usize,
     partial: usize,
     layout: Layout,
 }
 
+// Bound the work needed to expand one unindexed subtree. Charge each node
+// for structure so a deep chain of empty keys cannot exhaust the stack.
+const DEFER_LIMIT: usize = 512;
+
+fn remaining_budget(value: &Value, budget: usize) -> Option<usize> {
+    let budget = budget.checked_sub(8)?;
+    match value {
+        Value::Object(map) => map.iter().try_fold(budget, |left, (k, v)| {
+            remaining_budget(v, left.checked_sub(k.len())?)
+        }),
+        Value::Array(items) => items
+            .iter()
+            .try_fold(budget, |left, item| remaining_budget(item, left)),
+        Value::String(s) => budget.checked_sub(s.len()),
+        _ => Some(budget),
+    }
+}
+
 impl Index for Layout {
+    fn defer_children(&self) -> bool {
+        matches!(self, Self::Deferred)
+    }
+
     fn new(value: &Value) -> Self {
         let count = match value {
             Value::Array(a) => a.len(),
@@ -88,16 +134,19 @@ impl Index for Layout {
             Value::String(s) => return Self::Text(s.len()),
             _ => return Self::Scalar,
         };
-        Self::Container(Children {
+        if remaining_budget(value, DEFER_LIMIT).is_some() {
+            return Self::Deferred;
+        }
+        Self::Container(Box::new(Children {
             entries: Vec::with_capacity(count),
-        })
+            ..Children::default()
+        }))
     }
 
     fn push(&mut self, key: Option<&str>, span: Range<usize>, layout: Self) {
-        let Self::Container(children) = self else {
-            unreachable!()
-        };
-        children.push(key, span, layout);
+        if let Self::Container(children) = self {
+            children.push(key.map(Into::into), span, layout);
+        }
     }
 }
 
@@ -120,10 +169,16 @@ impl Layout {
         let Some(token) = tokens.next() else {
             return self.apply(text, span, edit);
         };
+        if matches!(self, Self::Deferred) {
+            *self = scan::index(&text.slice(span.clone()))?;
+        }
         let Self::Container(children) = self else {
             return Err("cannot descend into a scalar".into());
         };
         let i = children.position(token).ok_or("unresolved JSON Pointer")?;
+        if matches!(children.entries[i].layout, Self::Deferred) {
+            children.remember(i);
+        }
         let end = span.start + children.end(i + 1);
         let entry = &mut children.entries[i];
         let before = text.len();
@@ -189,13 +244,39 @@ impl Storage for String {
 }
 
 impl Children {
+    // A scan that edits every record must not retain a map for every row.
+    fn remember(&mut self, i: usize) {
+        const LIMIT: usize = 64;
+        if self.entries.len() <= LIMIT {
+            return;
+        }
+        if self.recent.len() == LIMIT {
+            let old = self.recent.pop_front().unwrap();
+            let entry = &mut self.entries[old];
+            if entry.len <= DEFER_LIMIT && matches!(entry.layout, Layout::Container(_)) {
+                entry.layout = Layout::Deferred;
+            }
+        }
+        self.recent.push_back(i);
+    }
+
     // A zero-based Fenwick tree tracks byte lengths, including intervening keys
     // and punctuation. Entry i holds the total from i & (i + 1) through i.
-    fn push(&mut self, key: Option<&str>, span: Range<usize>, layout: Layout) {
+    fn push(&mut self, key: Option<Box<str>>, span: Range<usize>, layout: Layout) {
         let i = self.entries.len();
-        let partial = span.end - self.end(i & (i + 1));
+        // Combine only completed blocks. Across n pushes each block is
+        // consumed at most once, so building the index is linear.
+        let mut partial = span.end - self.last_end;
+        self.last_end = span.end;
+        let mut j = i;
+        while j > (i & (i + 1)) {
+            partial += self.entries[j - 1].partial;
+            j &= j - 1;
+        }
+        if let Some(key) = key {
+            self.keys.insert(key, i);
+        }
         self.entries.push(Entry {
-            key: key.map(Into::into),
             len: span.len(),
             partial,
             layout,
@@ -212,11 +293,9 @@ impl Children {
     }
 
     fn position(&self, token: &str) -> Option<usize> {
-        if self.entries.first()?.key.is_some() {
+        if !self.keys.is_empty() {
             let key = pointer_key(token)?;
-            self.entries
-                .binary_search_by(|e| e.key.as_deref().cmp(&Some(key.as_ref())))
-                .ok()
+            self.keys.get(key.as_ref()).copied()
         } else {
             if (token.len() > 1 && token.starts_with('0'))
                 || !token.bytes().all(|b| b.is_ascii_digit())

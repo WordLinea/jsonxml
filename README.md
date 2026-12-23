@@ -118,7 +118,11 @@ Apple M4 medians from XML in memory to JSON text.
 | 41,797 W3C documents · 47.9 MiB | **0.96 ms** | 104.70 ms |
 | 1,000,000 objects · 122 MiB | **2.90 ms** | 53.79 ms |
 
-[Setup, peak memory and chunked output](reports/large-edits.md) · [64-edit sessions](reports/edits.md)
+**Open a million records in 69 ms.** [`JsonBuffer::from_json`](docs/guide.md#edit-json-incrementally-in-rust)
+indexes a 122 MiB string in place. Peak RSS was **157 MiB** to open it and
+**522 MiB** in the full editing benchmark.
+
+[Indexing and memory](reports/indexing.md) · [Chunked output](reports/large-edits.md) · [64-edit sessions](reports/edits.md)
 
 ## Development
 
