@@ -100,6 +100,7 @@ fn direct_json_matches_the_editable_tree() {
         r#"<p xmlns="urn:p" xmlns:t="urn:t"><t:x t:a="&quot;&#10;">中文😀</t:x><y xmlns=""/></p>"#,
         r#"<r>one&amp;two<![CDATA[<x>]]><!-- "a" --><?tag next?><?empty?></r>"#,
         r#"<r xmlns:a="urn:u" xmlns:b="urn:u"><b:x a:k="v"/><a:x b:k="v"/></r>"#,
+        r#"<r xml:lang="en"><!-- "quoted" \ --><?pi "data" \?>end</r>"#,
     ] {
         let document = xml::Document::parse(input).unwrap();
         let expected = stringify(&document.to_value()).unwrap();
@@ -108,9 +109,25 @@ fn direct_json_matches_the_editable_tree() {
 }
 
 #[test]
+fn namespace_changes_belong_to_the_declaring_element() {
+    let input = r#"<r xmlns:p="urn:a"><p:x label="> xmlns"/><p:y label=">" xmlns:p="urn:b"><p:z/></p:y><p:w/></r>"#;
+    let expected = parse(
+        r#"[{"r":[
+        {"p:x":[],":@":{"@_label":"> xmlns"}},
+        {"p:y":[{"p:z":[]}],":@":{"@_label":">","@_xmlns:p":"urn:b"}},
+        {"p:w":[]}
+    ],":@":{"@_xmlns:p":"urn:a"}}]"#,
+    )
+    .unwrap();
+    let doc = xml::Document::parse(input).unwrap();
+    assert_eq!(doc.to_value(), expected);
+    assert_eq!(doc.to_json().unwrap(), stringify(&expected).unwrap());
+}
+
+#[test]
 fn escaped_bytes_across_utf8_block_boundaries() {
     for n in 0..=65 {
-        let text = format!("{}😀\"\\\n{}", "x".repeat(n), "界".repeat(24));
+        let text = format!("{}😀\"\\\n{}\t", "x".repeat(n), "界".repeat(24));
         let value = Value::String(text);
         assert_eq!(stringify(&value).unwrap(), value.stringify().unwrap());
     }

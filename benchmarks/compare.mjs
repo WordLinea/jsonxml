@@ -37,6 +37,8 @@ function measure(name, run) {
   console.log(`${name}: n=31 p50_ms=${times[15].toFixed(6)} p95_ms=${times[29].toFixed(6)}`);
 }
 
+const namespaces = Array.from({ length: 64 }, (_, i) => `xmlns:n${i}="urn:n${i}"`);
+const children = Array.from({ length: 500 }, (_, i) => `<n0:x>${i}</n0:x>`);
 const fixtures = {
   records: Array.from(
     { length: 2000 },
@@ -44,6 +46,8 @@ const fixtures = {
   ).join(""),
   mixed: '<p id="007" lang="zh">Fly <b>due</b> east. 你 &amp; 我 "😀"</p>'.repeat(2000),
   text: "Fly due east. ".repeat(10000),
+  namespaces: `<group ${namespaces.join(" ")}>${children.join("")}</group>`,
+  quotes: ("0123456789".repeat(100) + '"').repeat(140),
 };
 
 console.log(process.version, process.platform, process.arch, cpus()[0].model);
@@ -53,6 +57,10 @@ for (const [name, body] of Object.entries(fixtures)) {
   const json = execFileSync("target/release/jsonxml", ["to-json"], options).trimEnd();
   const expected = JSON.parse(json);
   console.log(`\n${name} input_bytes=${Buffer.byteLength(input)}`);
+  if (process.env.JSONXML_BASELINE) {
+    console.log("baseline");
+    console.log(execFileSync(process.env.JSONXML_BASELINE, ["--xml"], options).trim());
+  }
   console.log(`jsonxml output_bytes=${Buffer.byteLength(json)}`);
   console.log(execFileSync("target/release/examples/bench", ["--xml"], options).trim());
 

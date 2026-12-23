@@ -13,7 +13,7 @@ pub fn stringify(value: &Value) -> Result<String> {
     Ok(out)
 }
 
-pub(crate) fn write_value(out: &mut String, value: &Value) -> Result<()> {
+fn write_value(out: &mut String, value: &Value) -> Result<()> {
     match value {
         Value::String(s) => write_string(out, s)?,
         Value::Array(items) => {
@@ -65,22 +65,13 @@ fn needs_escape(byte: u8) -> bool {
     (byte < 0x20) | (byte == b'"') | (byte == b'\\')
 }
 
-// Check whole blocks without branching per byte so LLVM can vectorize the scan.
-fn needs_escaping(s: &str) -> bool {
-    let (blocks, tail) = s.as_bytes().as_chunks::<32>();
-    blocks
-        .iter()
-        .any(|block| block.iter().fold(false, |any, &b| any | needs_escape(b)))
-        || tail.iter().copied().any(needs_escape)
-}
-
 #[inline]
 pub(crate) fn write_string(out: &mut String, s: &str) -> fmt::Result {
     out.push('"');
-    if needs_escaping(s) {
-        write_escaped(out, s)?;
-    } else {
+    if s.len() < 32 && !s.bytes().any(needs_escape) {
         out.push_str(s);
+    } else {
+        write_escaped(out, s)?;
     }
     out.push('"');
     Ok(())
@@ -88,23 +79,32 @@ pub(crate) fn write_string(out: &mut String, s: &str) -> fmt::Result {
 
 fn write_escaped(out: &mut String, s: &str) -> fmt::Result {
     let mut start = 0;
-    for (i, byte) in s.bytes().enumerate() {
-        // Only ASCII bytes need escaping, so both slice boundaries are UTF-8 safe.
-        if !needs_escape(byte) {
+    for (n, bytes) in s.as_bytes().chunks(32).enumerate() {
+        // A branchless test lets LLVM skip a full block between escapes.
+        if bytes.len() == 32 && !bytes.iter().fold(false, |any, &b| any | needs_escape(b)) {
             continue;
         }
-        out.push_str(&s[start..i]);
-        match byte {
-            b'"' => out.push_str("\\\""),
-            b'\\' => out.push_str("\\\\"),
-            b'\n' => out.push_str("\\n"),
-            b'\r' => out.push_str("\\r"),
-            b'\t' => out.push_str("\\t"),
-            0x08 => out.push_str("\\b"),
-            0x0c => out.push_str("\\f"),
-            _ => write!(out, "\\u{byte:04x}")?,
+        for (i, &byte) in bytes.iter().enumerate() {
+            if !needs_escape(byte) {
+                continue;
+            }
+            // Block boundaries can split a code point. Escape positions cannot.
+            let pos = n * 32 + i;
+            if start != pos {
+                out.push_str(&s[start..pos]);
+            }
+            match byte {
+                b'"' => out.push_str("\\\""),
+                b'\\' => out.push_str("\\\\"),
+                b'\n' => out.push_str("\\n"),
+                b'\r' => out.push_str("\\r"),
+                b'\t' => out.push_str("\\t"),
+                0x08 => out.push_str("\\b"),
+                0x0c => out.push_str("\\f"),
+                _ => write!(out, "\\u{byte:04x}")?,
+            }
+            start = pos + 1;
         }
-        start = i + 1;
     }
     out.push_str(&s[start..]);
     Ok(())

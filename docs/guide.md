@@ -11,13 +11,13 @@ Give it an XML Schema Definition (XSD) file to generate a **Draft 2020-12 JSON S
 Use Rust 1.88 or later. Add the library to your Rust project.
 
 ```sh
-cargo add jsonxml@0.1.2
+cargo add jsonxml@0.1.3
 ```
 
 To use the command line, install the binary from crates.io.
 
 ```sh
-cargo install jsonxml --version 0.1.2 --locked
+cargo install jsonxml --version 0.1.3 --locked
 ```
 
 ## Try a round trip
@@ -193,13 +193,13 @@ Use trusted schema files and catalogs. `Schema::from_path` resolves relative imp
 
 ## Compatibility
 
-The release build agreed with **41,176 of 41,389 eligible W3C XSD 1.1 expectations (99.49%)**. Four schemas were accepted against an invalid expectation, 104 were rejected against a valid expectation and 105 instances were blocked. Strict wildcard restrictions account for 195 of those 213 differences. See the [test breakdown and reproduction steps](https://github.com/WordLinea/jsonxml/blob/v0.1.2/reports/xsd11.md).
+The release build agreed with **41,176 of 41,389 eligible W3C XSD 1.1 expectations (99.49%)**. Four schemas were accepted against an invalid expectation, 104 were rejected against a valid expectation and 105 instances were blocked. Strict wildcard restrictions account for 195 of those 213 differences. See the [test breakdown and reproduction steps](https://github.com/WordLinea/jsonxml/blob/v0.1.3/reports/xsd11.md).
 
 This measures the XML engine. Separately, all 11,547 accepted single-document schemas expected to be valid produced a compilable JSON projection. A successful JSON check still needs a final XML check for XSD semantics.
 
 ## Benchmarks
 
-See the [stage breakdown, p95 times and reproduction steps](https://github.com/WordLinea/jsonxml/blob/v0.1.2/reports/benchmarks.md) for library versions and output sizes.
+See the [stage breakdown, p95 times and reproduction steps](https://github.com/WordLinea/jsonxml/blob/v0.1.3/reports/benchmarks.md) for library versions and output sizes.
 
 ### Run your own benchmarks
 
