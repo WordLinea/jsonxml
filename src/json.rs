@@ -15,6 +15,11 @@ pub fn stringify(value: &Value) -> Result<String> {
 
 fn write_value(out: &mut String, value: &Value) -> Result<()> {
     match value {
+        Value::Null => out.push_str("null"),
+        Value::Boolean(b) => out.push_str(if *b { "true" } else { "false" }),
+        // Delegate invalid numbers to preserve tinyjson's public error type.
+        Value::Number(n) if !n.is_finite() => out.push_str(&value.stringify()?),
+        Value::Number(n) => write_number(out, *n)?,
         Value::String(s) => write_string(out, s)?,
         Value::Array(items) => {
             out.push('[');
@@ -39,9 +44,19 @@ fn write_value(out: &mut String, value: &Value) -> Result<()> {
             entries.sort_unstable_by_key(|&(key, _)| key);
             write_object(out, entries.into_iter())?;
         }
-        _ => out.push_str(&value.stringify()?),
     }
     Ok(())
+}
+
+fn write_number(out: &mut String, n: f64) -> fmt::Result {
+    // The exact integer range preserves decimal spelling. Compare bits to keep -0.
+    const MAX_SAFE_INTEGER: f64 = ((1_u64 << 53) - 1) as f64;
+    let integer = n as i64;
+    if n.abs() <= MAX_SAFE_INTEGER && n.to_bits() == (integer as f64).to_bits() {
+        write!(out, "{integer}")
+    } else {
+        write!(out, "{n}")
+    }
 }
 
 fn write_object<'a>(
@@ -65,10 +80,18 @@ fn needs_escape(byte: u8) -> bool {
     (byte < 0x20) | (byte == b'"') | (byte == b'\\')
 }
 
+fn is_plain(bytes: &[u8]) -> bool {
+    !bytes.iter().fold(false, |any, &b| any | needs_escape(b))
+}
+
 #[inline]
 pub(crate) fn write_string(out: &mut String, s: &str) -> fmt::Result {
     out.push('"');
-    if s.len() < 32 && !s.bytes().any(needs_escape) {
+    let (blocks, tail) = s.as_bytes().as_chunks::<8>();
+    if s.len() < 32
+        && blocks.iter().all(|block| is_plain(block))
+        && !tail.iter().copied().any(needs_escape)
+    {
         out.push_str(s);
     } else {
         write_escaped(out, s)?;
@@ -81,7 +104,7 @@ fn write_escaped(out: &mut String, s: &str) -> fmt::Result {
     let mut start = 0;
     for (n, bytes) in s.as_bytes().chunks(32).enumerate() {
         // A branchless test lets LLVM skip a full block between escapes.
-        if bytes.len() == 32 && !bytes.iter().fold(false, |any, &b| any | needs_escape(b)) {
+        if bytes.len() == 32 && is_plain(bytes) {
             continue;
         }
         for (i, &byte) in bytes.iter().enumerate() {

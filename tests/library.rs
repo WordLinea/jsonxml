@@ -76,6 +76,31 @@ fn retain_namespaces_and_escaping() {
 }
 
 #[test]
+fn stringify_preserves_scalar_spelling() {
+    let numbers = [
+        0.0,
+        -0.0,
+        1.0,
+        -42.0,
+        0.125,
+        -0.1,
+        f64::MIN_POSITIVE,
+        f64::MAX,
+        9_007_199_254_740_991.0,
+        -9_007_199_254_740_991.0,
+        10_000_000_000_000_012.0,
+        1e20,
+    ];
+    let mut items = vec![Value::Null, Value::Boolean(true), Value::Boolean(false)];
+    items.extend(numbers.map(Value::Number));
+    let value = Value::Array(items);
+    assert_eq!(stringify(&value).unwrap(), value.stringify().unwrap());
+    for n in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(stringify(&Value::Number(n)).is_err());
+    }
+}
+
+#[test]
 fn stringify_sorts_nested_keys_and_preserves_array_order() {
     let value = parse(r#"{"z":[2,1],"a":{"β":null,"a":true}}"#).unwrap();
     assert_eq!(
