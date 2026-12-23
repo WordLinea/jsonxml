@@ -8,7 +8,7 @@ pub mod xml;
 mod xsd;
 
 pub use engine::Schema;
-pub use json::{parse, stringify};
+pub use json::{JsonBuffer, parse, stringify};
 pub use tinyjson::JsonValue as Value;
 pub use validator::Validator;
 pub use xsd::{Catalog, Projection, Stats};
