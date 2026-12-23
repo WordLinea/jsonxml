@@ -202,13 +202,15 @@ jobs:
       - name: Verify the tagged version after registry propagation
         run: |
           version=${GITHUB_REF_NAME#bindings-v}
-          for attempt in {1..6}; do
+          # npm can acknowledge a release several minutes before it is installable.
+          deadline=$((SECONDS + 600))
+          while true; do
             if npm install --ignore-scripts --no-audit --prefer-online "jsonxml-rs@$version" &&
                python -m pip install --no-cache-dir --only-binary=:all: "jsonxml==$version"; then
               break
             fi
-            if [[ "$attempt" == 6 ]]; then exit 1; fi
-            sleep 10
+            if (( SECONDS >= deadline )); then exit 1; fi
+            sleep 15
           done
           node -e 'const m=require("jsonxml-rs");require("node:assert").equal(m.toXml(m.toJson("<p/>")), "<p/>")'
           python -c 'from jsonxml import to_json, to_xml; assert to_xml(to_json("<p/>")) == "<p/>"'

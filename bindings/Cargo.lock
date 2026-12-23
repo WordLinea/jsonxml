@@ -146,7 +146,7 @@ dependencies = [
 
 [[package]]
 name = "jsonxml-js"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jsonxml",
  "napi",
@@ -157,7 +157,7 @@ dependencies = [
 
 [[package]]
 name = "jsonxml-python"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "jsonxml",
  "pyo3",
