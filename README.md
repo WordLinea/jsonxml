@@ -108,9 +108,14 @@ on the same 2,000-record ordered tree.
 | 140 KB of text | **0.223 ms** | 0.753 ms | 0.787 ms |
 | 500 elements inheriting 64 namespaces | **0.056 ms** | 0.382 ms | 0.451 ms |
 
-Apple M4 medians from XML in memory to JSON text. On the namespace fixture,
-0.1.3 serializes the parsed tree **166×** faster than 0.1.2.
+Apple M4 medians from XML in memory to JSON text.
 [Methodology, p95 and reproduction](reports/benchmarks.md)
+
+**Repeated edits in Rust.** On 2,000 records, [`JsonBuffer`](docs/guide.md#edit-json-incrementally-in-rust)
+updates one field and returns a borrowed JSON string in **1.12 µs** after indexing.
+Against an edit plus Node.js `JSON.stringify` (214 µs), that's **191×** after
+setup and **19×** including setup across 64 edits.
+[Setup, snapshots and all seven workloads](reports/edits.md)
 
 ## Development
 

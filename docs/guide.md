@@ -11,13 +11,13 @@ Give it an XML Schema Definition (XSD) file to generate a **Draft 2020-12 JSON S
 Use Rust 1.88 or later. Add the library to your Rust project.
 
 ```sh
-cargo add jsonxml@0.1.3
+cargo add jsonxml@0.1.4
 ```
 
 To use the command line, install the binary from crates.io.
 
 ```sh
-cargo install jsonxml --version 0.1.3 --locked
+cargo install jsonxml --version 0.1.4 --locked
 ```
 
 ## Try a round trip
@@ -53,6 +53,29 @@ let json = document.to_json()?;
 assert_eq!(json, stringify(&document.to_value())?);
 # jsonxml::Result::Ok(())
 ```
+
+## Edit JSON incrementally in Rust
+
+When you need JSON after every edit, build a `JsonBuffer` once. It owns the encoded bytes and an index of the values in each container. It works with any JSON value, including an ordered XML tree.
+
+```rust
+use jsonxml::{JsonBuffer, Value, parse, xml};
+
+let mut doc = JsonBuffer::new(&xml::from_str(r#"<p id="007">Fly <b>due</b> east.</p>"#)?)?;
+doc.replace("/0/:@/@_id", &Value::String("008".into()))?;
+doc.replace_text("/0/p/2/#text", 1..5, "west")?;
+
+let json = doc.as_str(); // Borrow the complete result until the next edit.
+assert_eq!(xml::to_string(&parse(json)?)?, r#"<p id="008">Fly <b>due</b> west.</p>"#);
+let owned = doc.into_string(); // Move the same allocation out of the buffer.
+# jsonxml::Result::Ok(())
+```
+
+`replace` accepts a JSON Pointer to an existing value. Use an empty pointer for the root, `~1` for a slash and `~0` for a tilde in a key. Replace a whole container to add or remove members. `replace_text` takes UTF-8 byte offsets in the decoded string. Invalid edits leave the buffer unchanged.
+
+Borrowing the output costs O(1). A change in encoded length can move the remaining bytes. For strings with JSON escapes, a text edit decodes and re-encodes that string. Use `doc.as_str().to_owned()` if you need an independent snapshot across future edits.
+
+For one result after many edits, change a `Value` and call `stringify` once. This avoids the index and its storage for each child and object key. [Compare the costs](https://github.com/WordLinea/jsonxml/blob/v0.1.4/reports/edits.md).
 
 ## Use a schema in Rust
 
@@ -193,7 +216,7 @@ Use trusted schema files and catalogs. `Schema::from_path` resolves relative imp
 
 ## Compatibility
 
-The release build agreed with **41,176 of 41,389 eligible W3C XSD 1.1 expectations (99.49%)**. Four schemas were accepted against an invalid expectation, 104 were rejected against a valid expectation and 105 instances were blocked. Strict wildcard restrictions account for 195 of those 213 differences. See the [test breakdown and reproduction steps](https://github.com/WordLinea/jsonxml/blob/v0.1.3/reports/xsd11.md).
+The release build agreed with **41,176 of 41,389 eligible W3C XSD 1.1 expectations (99.49%)**. Four schemas were accepted against an invalid expectation, 104 were rejected against a valid expectation and 105 instances were blocked. Strict wildcard restrictions account for 195 of those 213 differences. See the [test breakdown and reproduction steps](https://github.com/WordLinea/jsonxml/blob/v0.1.4/reports/xsd11.md).
 
 This measures the XML engine. Separately, all 11,547 accepted single-document schemas expected to be valid produced a compilable JSON projection. A successful JSON check still needs a final XML check for XSD semantics.
 
