@@ -4,16 +4,26 @@ import { fileURLToPath } from "node:url";
 import * as wasm from "../wasm/jsonxml.js";
 import { bind } from "./api.js";
 
-function load() {
+function nativePlatform(): string | undefined {
   const { platform, arch } = process;
-  let suffix = "";
-  if (platform === "win32") suffix = "-msvc";
-  if (platform === "linux") {
-    const { header } = process.report.getReport() as { header: { glibcVersionRuntime?: string } };
-    suffix = header.glibcVersionRuntime ? "-gnu" : "-musl";
+  if (platform === "darwin") return `darwin-${arch}`;
+  if (platform === "win32") return `win32-${arch}-msvc`;
+  if (platform !== "linux") return;
+
+  const { header } = process.report.getReport() as {
+    header: { glibcVersionRuntime?: string };
+  };
+  if (!header.glibcVersionRuntime) return;
+  const [major, minor] = header.glibcVersionRuntime.split(".").map(Number);
+  if (major > 2 || (major === 2 && minor >= 28)) return `linux-${arch}-gnu`;
+}
+
+function load() {
+  const platform = nativePlatform();
+  if (platform) {
+    const binary = new URL(`./jsonxml.${platform}.node`, import.meta.url);
+    if (existsSync(binary)) return createRequire(import.meta.url)(fileURLToPath(binary));
   }
-  const binary = new URL(`./jsonxml.${platform}-${arch}${suffix}.node`, import.meta.url);
-  if (existsSync(binary)) return createRequire(import.meta.url)(fileURLToPath(binary));
 
   // A package built on a different platform can still run synchronously.
   const module = readFileSync(new URL("../wasm/jsonxml_bg.wasm", import.meta.url));
