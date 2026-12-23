@@ -9,3 +9,4 @@
 /bindings/python/jsonxml/*.so
 /bindings/python/jsonxml/*.pyd
 .DS_Store
+/playground/dist

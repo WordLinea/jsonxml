@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#143e4b">
+  <meta name="description" content="Try ordered XML to JSON conversion, XSD 1.1 validation and JSON Schema generation. Runs locally in your browser with jsonxml.">
+  <meta property="og:title" content="jsonxml — Keep the whole story in order.">
+  <meta property="og:description" content="An interactive workbench for XML, ordered JSON and XSD. Your documents stay in your browser.">
+  <meta property="og:type" content="website">
+  <title>jsonxml — XML, in order.</title>
+  <link rel="icon" href="./kingfisher.png" type="image/png">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./" aria-label="jsonxml home"><img src="./kingfisher.png" width="42" height="42" alt=""><span>jsonxml<span class="brand-dot">.</span></span></a>
+    <nav aria-label="Main navigation">
+      <a href="https://github.com/WordLinea/jsonxml/blob/main/docs/guide.md">Documentation <span aria-hidden="true">↗</span></a>
+      <a class="github-link" href="https://github.com/WordLinea/jsonxml"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.1.76-.24.76-.54v-2.1c-3.12.68-3.78-1.32-3.78-1.32-.51-1.29-1.24-1.63-1.24-1.63-1.02-.7.08-.69.08-.69 1.13.08 1.72 1.16 1.72 1.16 1 1.72 2.63 1.22 3.27.93.1-.73.39-1.22.71-1.5-2.49-.28-5.11-1.25-5.11-5.54 0-1.22.44-2.22 1.16-3-.12-.29-.5-1.42.11-2.96 0 0 .94-.3 3.08 1.15a10.7 10.7 0 0 1 5.6 0c2.14-1.45 3.08-1.15 3.08-1.15.61 1.54.23 2.67.11 2.96.72.78 1.16 1.78 1.16 3 0 4.3-2.63 5.25-5.13 5.53.4.35.76 1.03.76 2.07v3.09c0 .3.2.65.77.54A11.2 11.2 0 0 0 12 .8Z"/></svg> GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="intro" aria-labelledby="headline">
+      <div>
+        <p class="eyebrow"><span class="tiny-line"></span> THE XML / JSON PLAYGROUND</p>
+        <h1 id="headline">Keep the whole story<br><em>in order.</em></h1>
+        <p class="intro-copy">XML has a sequence. Your JSON should too.<br>Convert, edit and validate without losing the thread.</p>
+      </div>
+      <aside class="order-note" aria-label="Mixed content example">
+        <p class="note-label">A little structure. Every word in place.</p>
+        <div class="sentence"><span>Fly</span><span class="tag-word"><small>&lt;b&gt;</small>due<small>&lt;/b&gt;</small></span><span>east.</span></div>
+        <div class="sequence"><span>#text</span><i aria-hidden="true">→</i><span>b</span><i aria-hidden="true">→</i><span>#text</span></div>
+      </aside>
+    </section>
+
+    <section class="workbench" aria-label="Interactive conversion workbench">
+      <div class="bench-top">
+        <div class="mode-tabs" role="group" aria-label="Operation">
+          <button class="mode active" data-mode="convert" aria-pressed="true">Convert</button>
+          <button class="mode" data-mode="validate" aria-pressed="false">Validate XML <span class="tab-tag">XSD</span></button>
+          <button class="mode" data-mode="schema" aria-pressed="false">Generate schema</button>
+        </div>
+        <span class="local-note"><span class="status-dot"></span> Stays in your browser</span>
+      </div>
+
+      <div class="toolbar">
+        <div class="sample-control"><label for="sample">Try an example</label><select id="sample"><option value="mixed">Mixed content</option><option value="attributes">Attributes &amp; IDs</option><option value="catalog">Product catalog</option></select></div>
+        <div class="toolbar-right"><label class="auto-control"><input type="checkbox" id="auto" checked> Auto-run</label><button id="swap" class="subtle-button" title="Switch XML and JSON direction" aria-label="Swap direction">⇄ <span>Swap direction</span></button></div>
+      </div>
+
+      <div class="editors">
+        <section class="editor-pane">
+          <div class="editor-heading"><div><span class="file-icon" aria-hidden="true">&lt;/&gt;</span><label for="input" id="input-label">XML</label><span class="file-name" id="input-file">document.xml</span></div><span class="editable-label">EDITABLE</span></div>
+          <div class="code-editor"><pre class="line-numbers" id="input-lines" aria-hidden="true">1</pre><div class="code-surface"><pre class="highlight" id="input-highlight" aria-hidden="true"></pre><textarea id="input" aria-labelledby="input-label" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-describedby="input-hint"></textarea></div></div>
+          <div class="editor-footer"><span id="input-hint">Text and elements share one ordered array.</span><span id="input-size"></span></div>
+        </section>
+        <section class="editor-pane output-pane">
+          <div class="editor-heading"><div><span class="file-icon" aria-hidden="true">{ }</span><label for="output" id="output-label">Ordered JSON</label><span class="file-name" id="output-file">document.json</span></div><div class="output-actions"><button id="copy" class="icon-button" title="Copy output" aria-label="Copy output"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4"/></svg></button><button id="download" class="icon-button" title="Download output" aria-label="Download output">↓</button></div></div>
+          <div class="code-editor"><pre class="line-numbers" id="output-lines" aria-hidden="true">1</pre><div class="code-surface"><pre class="highlight" id="output-highlight" aria-hidden="true"></pre><textarea id="output" aria-labelledby="output-label" spellcheck="false" wrap="off" readonly placeholder="Your result will appear here."></textarea></div></div>
+          <div class="editor-footer"><span id="output-hint">Strings stay strings. Order stays intact.</span><span id="output-size"></span></div>
+        </section>
+      </div>
+
+      <div id="xsd-panel" class="xsd-panel" hidden>
+        <div class="xsd-heading"><label for="xsd">Validation schema <span>XSD 1.1</span></label><span>Self-contained schemas</span></div>
+        <textarea id="xsd" spellcheck="false" wrap="off" aria-label="XSD validation schema"></textarea>
+      </div>
+
+      <div class="bench-bottom">
+        <div class="run-status" role="status" aria-live="polite"><span class="status-dot" id="run-dot"></span><span id="status">Loading the XML engine…</span></div>
+        <div class="run-controls"><span class="shortcut"><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>Enter</kbd></span><button class="run-button" id="run" disabled>Convert to JSON <span aria-hidden="true">↗</span></button></div>
+      </div>
+      <div class="error-message" id="error" role="alert" hidden></div>
+    </section>
+
+    <section class="under-bench" aria-label="About the playground">
+      <p><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Local processing. No uploads. No account.</p>
+      <p>Powered by the <a href="https://github.com/WordLinea/jsonxml">jsonxml Rust engine</a> · WebAssembly</p>
+    </section>
+
+    <section class="details" aria-label="Use jsonxml in your project">
+      <div class="detail-copy"><p class="eyebrow">FROM PLAYGROUND TO PROJECT</p><h2>The same engine.<br>Your own workflow.</h2><p>Use the ordered tree in your app, your scripts or your terminal.</p><a href="https://github.com/WordLinea/jsonxml/blob/main/docs/guide.md">Read the guide <span aria-hidden="true">↗</span></a></div>
+      <div class="install-list"><div><span>TypeScript</span><code>npm install jsonxml-rs</code></div><div><span>Python</span><code>pip install jsonxml</code></div><div><span>Rust</span><code>cargo add jsonxml</code></div><div><span>CLI</span><code>cargo install jsonxml --locked</code></div></div>
+    </section>
+    <p class="coverage-note">JSON Schema guides the shape of the ordered tree. XML validation enforces the XSD constraints. <a href="https://github.com/WordLinea/jsonxml/blob/main/docs/guide.md#what-each-check-covers">Understand the coverage ↗</a></p>
+  </main>
+
+  <footer class="site-footer"><span>jsonxml <span class="footer-divider">/</span> A little structure goes a long way.</span><div><a href="https://github.com/WordLinea/jsonxml/discussions">Discussions</a><a href="https://github.com/WordLinea/jsonxml/blob/main/LICENSE">License</a><a href="https://github.com/WordLinea/jsonxml">View source ↗</a></div></footer>
+  <noscript><p class="noscript">Enable JavaScript to run the local XML engine. You can also use the <a href="https://github.com/WordLinea/jsonxml">Rust library or CLI</a>.</p></noscript>
+</body>
+</html>

@@ -15,6 +15,7 @@
 </p>
 
 <p align="center">
+  <a href="https://wordlinea.github.io/jsonxml/"><strong>Open Playground ↗</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#validation">XSD 1.1</a> ·
   <a href="#benchmarks">Benchmarks</a> ·
@@ -27,6 +28,10 @@
 **One ordered tree across Rust, TypeScript, Python and the browser.** Convert
 XML to editable JSON, generate a JSON Schema from XSD, and validate the finished
 XML with the same Rust engine.
+
+**[Try it in your browser →](https://wordlinea.github.io/jsonxml/)** Convert XML
+and JSON, validate XML against XSD, or generate a JSON Schema. Your documents
+stay in your browser.
 
 | What you need | What jsonxml provides |
 | --- | --- |
