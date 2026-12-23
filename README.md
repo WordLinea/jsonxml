@@ -98,18 +98,18 @@ for details on JSON Schema approximations and XML round trips.
 
 ## Benchmarks
 
-The Rust library converted 2,000 records to compact JSON in **0.492 ms**,
-about **4 million records per second**. On this fixture it produced the same
-ordered tree as fast-xml-parser at 9.0× the throughput.
+**4.2 million records per second** · **9.1×** the throughput of fast-xml-parser
+on the same 2,000-record ordered tree.
 
 | XML input | jsonxml | fast-xml-parser | xml-js |
 | --- | ---: | ---: | ---: |
-| 2,000 records | **0.492 ms** | 4.407 ms | 5.380 ms |
-| 2,000 mixed paragraphs | **0.768 ms** | 5.178 ms | 4.800 ms |
-| 140 KB of text | **0.224 ms** | 0.788 ms | 0.801 ms |
+| 2,000 records | **0.474 ms** | 4.298 ms | 5.278 ms |
+| 2,000 mixed paragraphs | **0.754 ms** | 5.064 ms | 4.762 ms |
+| 140 KB of text | **0.223 ms** | 0.753 ms | 0.787 ms |
+| 500 elements inheriting 64 namespaces | **0.056 ms** | 0.382 ms | 0.451 ms |
 
-Median times on an Apple M4, from XML in memory to a JSON string. Creating
-objects in JavaScript or Python adds work outside these timings.
+Apple M4 medians from XML in memory to JSON text. On the namespace fixture,
+0.1.3 serializes the parsed tree **166×** faster than 0.1.2.
 [Methodology, p95 and reproduction](reports/benchmarks.md)
 
 ## Development
