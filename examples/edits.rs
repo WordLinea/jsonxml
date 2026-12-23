@@ -68,17 +68,48 @@ fn corpus(paths: &str) -> Result<()> {
     Ok(())
 }
 
-fn large(input: &str) -> Result<()> {
+// Consume the input directly. The full editing benchmark retains a separate
+// reference copy so it can check every byte after changes and reversals.
+fn open(sweep: Option<usize>) -> Result<()> {
+    let mut input = String::new();
+    io::stdin().read_line(&mut input)?;
+    input.clear();
+    io::stdin().read_to_string(&mut input)?;
+    let ptr = input.as_ptr();
+    let start = Instant::now();
+    let mut doc = JsonBuffer::from_json(input)?;
+    println!("build_ms {:.2}", start.elapsed().as_secs_f64() * 1000.0);
+    assert_eq!(black_box(doc.as_str()).as_ptr(), ptr);
+    if let Some(count) = sweep {
+        let label = Value::String("edit-00000000".into());
+        let start = Instant::now();
+        for i in 0..count {
+            doc.replace(&format!("/{i}/name"), &label)?;
+        }
+        println!("sweep_ms {:.2}", start.elapsed().as_secs_f64() * 1000.0);
+        assert_eq!(doc.as_str().matches("edit-00000000").count(), count);
+    }
+    Ok(())
+}
+
+fn large(input: &str, direct: bool) -> Result<()> {
     let (header, source) = input.split_once('\n').ok_or("missing edit list")?;
     let cases = parse(header)?;
     let cases = cases
         .get::<Vec<Value>>()
         .ok_or("expected an array of edits")?;
-    let tree = parse(source)?;
-    let start = Instant::now();
-    let mut doc = JsonBuffer::new(&tree)?;
-    println!("build_ms {:.2}", start.elapsed().as_secs_f64() * 1000.0);
-    drop(tree);
+    let prepared = Instant::now();
+    let (mut doc, build) = if direct {
+        let input = source.to_owned();
+        let start = Instant::now();
+        (JsonBuffer::from_json(input)?, start.elapsed())
+    } else {
+        let tree = parse(source)?;
+        let start = Instant::now();
+        (JsonBuffer::new(&tree)?, start.elapsed())
+    };
+    println!("build_ms {:.2}", build.as_secs_f64() * 1000.0);
+    println!("ready_ms {:.2}", prepared.elapsed().as_secs_f64() * 1000.0);
     assert!(doc.as_str() == source);
 
     for case in cases {
@@ -87,7 +118,9 @@ fn large(input: &str) -> Result<()> {
         let (old, new) = (&case[2], &case[3]);
         // Each label occurs exactly once in the generated input.
         let (prefix, suffix) = source.split_once(&old.stringify()?).unwrap();
+        let cold = Instant::now();
         doc.replace(path, new)?;
+        println!("{name}-cold_us {:.2}", cold.elapsed().as_secs_f64() * 1e6);
         let changed = doc
             .as_str()
             .strip_prefix(prefix)
@@ -136,10 +169,15 @@ fn large(input: &str) -> Result<()> {
 }
 
 fn main() -> Result<()> {
+    let mode = std::env::args().nth(1);
+    if mode.as_deref() == Some("--open") {
+        return open(std::env::args().nth(2).map(|s| s.parse()).transpose()?);
+    }
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;
-    match std::env::args().nth(1).as_deref() {
-        Some("--large") => return large(&input),
+    match mode.as_deref() {
+        Some("--large") => return large(&input, false),
+        Some("--large-json") => return large(&input, true),
         Some("--corpus") => return corpus(&input),
         _ => {}
     }

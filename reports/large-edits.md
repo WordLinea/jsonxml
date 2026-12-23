@@ -1,5 +1,7 @@
 # Editing up to a million records
 
+These are the 0.1.4 results. See [opening large JSON documents](indexing.md) for the current memory and build-time comparison.
+
 Changing the first name in a 122 MiB array took **2.90 ms** with a prepared `JsonBuffer` and **53.79 ms** with an object update and `JSON.stringify` in Node.js. The Rust buffer moved most of the document to make room. Editing the last name took **0.125 µs** in the same buffer.
 
 Consumers that accept separate slices can use [chunked output](../docs/guide.md#stream-a-large-document). Changing that first name and enumerating all the slices took **1.29 µs** after setup. Reading, joining or sending 122 MiB takes additional time.
