@@ -1,0 +1,160 @@
+name: Build language packages
+
+on:
+  push:
+    branches: ["release/bindings-*"]
+    tags: ["bindings-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, platform: linux-x64-gnu, arch: x86_64 }
+          - { os: ubuntu-24.04-arm, platform: linux-arm64-gnu, arch: aarch64 }
+          - { os: macos-15-intel, platform: darwin-x64 }
+          - { os: macos-15, platform: darwin-arm64 }
+          - { os: windows-2025, platform: win32-x64-msvc }
+          - { os: windows-11-arm, platform: win32-arm64-msvc }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          python -m pip install maturin==1.17.0
+      - name: Build for glibc 2.28 and newer
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install ziglang==0.14.1 cargo-zigbuild==0.25.1
+          target=${{ matrix.arch }}-unknown-linux-gnu
+          cargo zigbuild --manifest-path bindings/js/Cargo.toml --locked --release --target "$target.2.28"
+          mkdir -p bindings/js/dist
+          cp "bindings/target/$target/release/libjsonxml_js.so" bindings/js/dist/jsonxml.${{ matrix.platform }}.node
+          maturin build --manifest-path bindings/python/Cargo.toml --release --locked --zig --compatibility manylinux_2_28 -i python -o wheels
+      - name: Build on Windows and macOS
+        if: runner.os != 'Linux'
+        run: |
+          npm ci --prefix bindings/js
+          npm run build:node --prefix bindings/js
+          maturin build --manifest-path bindings/python/Cargo.toml --release --locked -i python -o wheels
+      - name: Run native addon and installed wheel
+        run: |
+          node bindings/js/test/native.cjs bindings/js/dist/jsonxml.${{ matrix.platform }}.node
+          python -m pip install wheels/*.whl
+          python -m unittest discover -s bindings/python/tests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: node-${{ matrix.platform }}
+          path: bindings/js/dist/*.node
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-${{ matrix.platform }}
+          path: wheels/*.whl
+          if-no-files-found: error
+
+  portable:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          cargo test --locked
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked --bin wasm-bindgen
+          npm run build:web --prefix bindings/js
+          python -m pip install maturin==1.17.0
+          maturin sdist --manifest-path bindings/python/Cargo.toml -o sdist
+          python -m pip install sdist/*.tar.gz
+          python -m unittest discover -s bindings/python/tests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wasm
+          path: bindings/js/wasm/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-sdist
+          path: sdist/*.tar.gz
+          if-no-files-found: error
+
+  package:
+    needs: [native, portable]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: node-*
+          merge-multiple: true
+          path: bindings/js/dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: wasm
+          path: bindings/js/wasm
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: python-*
+          merge-multiple: true
+          path: packages
+      - name: Check distributions and install the assembled npm tarball
+        run: |
+          version=$(node -p 'require("./bindings/js/package.json").version')
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "bindings-v$version"; fi
+          test -f "packages/jsonxml-$version.tar.gz"
+          test "$(ls packages/jsonxml-"$version"-*.whl | wc -l)" -eq 6
+          python -m pip install twine
+          twine check --strict packages/*
+          cd bindings/js
+          npm ci
+          npm exec -- tsc
+          npm test
+          npm pack --ignore-scripts
+          test "$(tar tzf *.tgz | grep -c '\.node$')" -eq 6
+          npm install --prefix "$RUNNER_TEMP/consumer" "$PWD"/jsonxml-rs-*.tgz
+          cd "$RUNNER_TEMP/consumer"
+          node -e 'const m=require("jsonxml-rs");require("node:assert").equal(m.toXml(m.toJson("<p/>")), "<p/>")'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm
+          path: bindings/js/*.tgz
+          if-no-files-found: error
+
+  pypi:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/bindings-v')
+    needs: package
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: python-*
+          merge-multiple: true
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

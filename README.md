@@ -9,7 +9,8 @@
 <p align="center">
   <a href="https://crates.io/crates/jsonxml/0.1.2">crates.io</a> ·
   <a href="https://docs.rs/jsonxml/0.1.2/jsonxml/">Rust</a> ·
-  <a href="https://github.com/WordLinea/jsonxml/blob/v0.1.2/docs/guide.md#use-the-cli-from-other-languages">Python · Node.js · Go</a> ·
+  <a href="https://github.com/WordLinea/jsonxml/tree/main/bindings">TypeScript · Python</a> ·
+  <a href="https://github.com/WordLinea/jsonxml/blob/v0.1.2/docs/guide.md#use-the-cli-from-other-languages">Go</a> ·
   <a href="https://github.com/WordLinea/jsonxml/blob/v0.1.2/docs/guide.md#cli">CLI</a> ·
   <a href="https://github.com/WordLinea/jsonxml/releases/tag/v0.1.2">v0.1.2</a>
 </p>

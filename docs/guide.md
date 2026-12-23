@@ -4,7 +4,7 @@
 
 Give it an XML Schema Definition (XSD) file to generate a **Draft 2020-12 JSON Schema** for that tree. Check the structure while editing or generating data, then validate the finished XML against the original XSD.
 
-[Quick start](#try-a-round-trip) · [Rust](#convert-xml-in-rust) · [Python, Node.js and Go](#use-the-cli-from-other-languages) · [CLI](#cli) · [Benchmarks](#benchmarks)
+[Quick start](#try-a-round-trip) · [Rust](#convert-xml-in-rust) · [TypeScript and Python](https://github.com/WordLinea/jsonxml/tree/main/bindings) · [CLI integrations](#use-the-cli-from-other-languages) · [Benchmarks](#benchmarks)
 
 ## Install
 
@@ -91,6 +91,8 @@ fn main() -> jsonxml::Result<()> {
 Compile `Schema` and `Validator` once and reuse them across threads. Use `schema.validate_xml(input)?` to check an XML string directly, or `schema.to_xml(&tree)?` to validate before returning XML.
 
 ## Use the CLI from other languages
+
+For in-process conversion and reusable schemas, build the [TypeScript and Python packages](https://github.com/WordLinea/jsonxml/tree/main/bindings).
 
 Install the [CLI](#install) on your `PATH`. Pass the document on stdin, read the result from stdout and check the exit status. Diagnostics go to stderr. The examples below use only the standard library.
 

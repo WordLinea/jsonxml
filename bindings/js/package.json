@@ -1,0 +1,36 @@
+{
+  "name": "jsonxml-rs",
+  "version": "0.1.2",
+  "description": "Ordered XML ↔ JSON, XSD 1.1 validation and JSON Schema generation in Node.js and browsers",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WordLinea/jsonxml.git",
+    "directory": "bindings/js"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "node": "./dist/index.js",
+      "default": "./dist/web.js"
+    },
+    "./web": "./dist/web.js"
+  },
+  "files": ["dist", "wasm"],
+  "engines": { "node": ">=20.19" },
+  "napi": { "binaryName": "jsonxml" },
+  "scripts": {
+    "prepack": "npm run build",
+    "build": "npm run build:web && npm run build:node && tsc",
+    "build:node": "napi build --release --platform --binary-only --output-dir dist -- --locked",
+    "build:web": "cargo build --locked --release --target wasm32-unknown-unknown && wasm-bindgen --target web --out-dir wasm --out-name jsonxml ../target/wasm32-unknown-unknown/release/jsonxml_js.wasm",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "3.13.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3"
+  }
+}
