@@ -11,13 +11,13 @@ Give it an XML Schema Definition (XSD) file to generate a **Draft 2020-12 JSON S
 Use Rust 1.88 or later. Add the library to your Rust project.
 
 ```sh
-cargo add jsonxml@0.1.4
+cargo add jsonxml@0.1.5
 ```
 
 To use the command line, install the binary from crates.io.
 
 ```sh
-cargo install jsonxml --version 0.1.4 --locked
+cargo install jsonxml --version 0.1.5 --locked
 ```
 
 ## Try a round trip
@@ -56,7 +56,21 @@ assert_eq!(json, stringify(&document.to_value())?);
 
 ## Edit JSON incrementally in Rust
 
-When you need JSON after every edit, build a `JsonBuffer` once. It owns the encoded bytes and an index of the values in each container. It works with any JSON value, including an ordered XML tree.
+When you need JSON after every edit, build a `JsonBuffer` once. If you already have JSON text, give it the owned string. The buffer validates and indexes the bytes in place, skipping the intermediate `Value` tree.
+
+```rust
+use jsonxml::{JsonBuffer, Value};
+
+let input = String::from(r#"[{"id":"007","status":"new"}]"#);
+let mut doc = JsonBuffer::from_json(input)?;
+doc.replace("/0/status", &Value::String("sent".into()))?;
+assert_eq!(doc.as_str(), r#"[{"id":"007","status":"sent"}]"#);
+# jsonxml::Result::Ok(())
+```
+
+`from_json` trims outer whitespace and preserves key order, whitespace inside containers and number spelling. It accepts up to 256 nested containers. For repeated keys, JSON Pointers address the last occurrence. A replacement uses the same compact encoding as `stringify`.
+
+If you already have a `Value`, use `JsonBuffer::new` to get compact output with sorted keys. Both constructors index large containers up front and expand small nested ones on demand. [Setup time and memory](https://github.com/WordLinea/jsonxml/blob/v0.1.5/reports/indexing.md) include the first edit and a sweep across a million rows.
 
 ```rust
 use jsonxml::{JsonBuffer, Value, parse, xml};
@@ -82,10 +96,10 @@ For one result after many edits, change a `Value` and call `stringify` once. Thi
 If the destination accepts slices, split the buffer once. A growing field near the start of a large document then moves bytes within the affected chunks. Iterate the chunks in order to write the complete JSON.
 
 ```rust
-use jsonxml::{JsonBuffer, Value, parse};
+use jsonxml::{JsonBuffer, Value};
 use std::io::Write;
 
-let mut doc = JsonBuffer::new(&parse(r#"{"status":"new"}"#)?)?.into_chunked();
+let mut doc = JsonBuffer::from_json(r#"{"status":"new"}"#.into())?.into_chunked();
 doc.replace("/status", &Value::String("processed".into()))?;
 let mut out = std::io::stdout().lock();
 for part in doc.chunks() {
@@ -235,7 +249,7 @@ Use trusted schema files and catalogs. `Schema::from_path` resolves relative imp
 
 ## Compatibility
 
-The release build agreed with **41,176 of 41,389 eligible W3C XSD 1.1 expectations (99.49%)**. Four schemas were accepted against an invalid expectation, 104 were rejected against a valid expectation and 105 instances were blocked. Strict wildcard restrictions account for 195 of those 213 differences. See the [test breakdown and reproduction steps](https://github.com/WordLinea/jsonxml/blob/v0.1.4/reports/xsd11.md).
+The release build agreed with **41,176 of 41,389 eligible W3C XSD 1.1 expectations (99.49%)**. Four schemas were accepted against an invalid expectation, 104 were rejected against a valid expectation and 105 instances were blocked. Strict wildcard restrictions account for 195 of those 213 differences. See the [test breakdown and reproduction steps](https://github.com/WordLinea/jsonxml/blob/v0.1.5/reports/xsd11.md).
 
 This measures the XML engine. Separately, all 11,547 accepted single-document schemas expected to be valid produced a compilable JSON projection. A successful JSON check still needs a final XML check for XSD semantics.
 

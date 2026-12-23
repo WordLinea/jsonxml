@@ -1,6 +1,6 @@
 # XSD 1.1 conformance run
 
-**jsonxml 0.1.4 agreed with 41,176 of 41,389 eligible XSD 1.1 expectations (99.49%).** All 105 blocked instances remain in the denominator. The score measures binary validation outcomes. It makes no claim of W3C certification, diagnostic accuracy or JSON Schema equivalence.
+**jsonxml 0.1.5 agreed with 41,176 of 41,389 eligible XSD 1.1 expectations (99.49%).** All 105 blocked instances remain in the denominator. The score measures binary validation outcomes. It makes no claim of W3C certification, diagnostic accuracy or JSON Schema equivalence.
 
 The fixture is the [W3C XSD test suite, revision 7bc3365](https://github.com/w3c/xsdtests/tree/7bc3365c652a322f3d762021b3879eb92dae7e30). The run used an Apple M4, macOS arm64, Rust 1.100.1 and a release build with locked dependencies. [Nimloth 0.3.0](https://docs.rs/nimloth-xsd/0.3.0/nimloth_xsd/) provides XML Schema 1.1 assessment. jsonxml implements the JSON Schema projection, ordered codec, offline resolver and indexed JSON validator. All locked dependencies forbid unsafe code.
 
