@@ -31,7 +31,7 @@ function paint(id) {
     : (mode === "convert" && direction === "json" ? "xml" : "json");
   // Avoid expensive highlighting for large documents while keeping them editable.
   $(id + "-highlight").innerHTML = el.value.length < 100000 ? highlight(el.value, language) : escape(el.value) + "\n";
-  $(id + "-lines").textContent = Array.from({ length: el.value.split("\n").length }, (_, i) => i + 1).join("\n");
+  $(id + "-lines").textContent = Array.from({ length: Math.min(el.value.split("\n").length, 10000) }, (_, i) => i + 1).join("\n");
   $(id + "-size").textContent = `${encoder.encode(el.value).length.toLocaleString()} B`;
   syncScroll(id);
 }
