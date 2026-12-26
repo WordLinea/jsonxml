@@ -228,7 +228,9 @@ jsonxml filter shipment.schema.json < order.json
 | `to-xml [FILE.xsd [catalog.json]]` | Encode one tree and apply XSD validation when supplied. |
 | `filter FILE.schema.json` | Compile once and emit `true` or `false` for each line of JSON. |
 
-Single-document errors return a nonzero exit status. `filter` emits `false` for malformed JSON and continues with the next line.
+Single-document errors return a nonzero exit status. `filter` emits `false` for each line containing malformed JSON or invalid UTF-8 and continues with the next line.
+
+Local JSON Schema `$ref` fragments are percent-decoded once before resolving JSON Pointer escapes. In `#/$defs/a%20b` the key is `a b`. Buffer edit pointers use plain JSON Pointer syntax, so `/a%20b` selects the literal key `a%20b`.
 
 ## What each check covers
 
