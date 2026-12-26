@@ -1,7 +1,14 @@
 //! Compiled JSON Schema predicates with local references and required-key dispatch.
-use crate::{Object, Result, Value, string};
+use crate::{
+    Object, Result, Value,
+    json::{array_index, pointer_key},
+    string,
+};
 use regex_lite::Regex;
-use std::collections::{HashMap, HashSet};
+use std::{
+    borrow::Cow,
+    collections::{HashMap, HashSet},
+};
 type Id = usize;
 type Check = std::result::Result<(), String>;
 type Table = HashMap<String, Id>;
@@ -61,10 +68,10 @@ impl Validator {
             root: schema,
             rules: vec![],
             refs: HashMap::new(),
-            active: HashMap::new(),
             patterns: HashMap::new(),
         };
-        let root = c.reference("#", 0)?;
+        let root = c.reference("#")?;
+        c.check_progress()?;
         Ok(Self {
             root,
             rules: c.rules,
@@ -214,7 +221,6 @@ struct Compiler<'a> {
     root: &'a Value,
     rules: Vec<Vec<Test>>,
     refs: Table,
-    active: Table,
     patterns: HashMap<String, Regex>,
 }
 fn arr(v: &Value) -> Result<&[Value]> {
@@ -248,36 +254,82 @@ impl Compiler<'_> {
         self.patterns.insert(s.into(), re.clone());
         Ok(re)
     }
-    fn reference(&mut self, s: &str, depth: usize) -> Result<Id> {
-        if let Some(&id) = self.refs.get(s) {
-            if self.active.get(s) == Some(&depth) {
-                return Err(format!("non-consuming reference cycle {s}").into());
+    // A cached reference can be reached both through a child and at the
+    // current instance. Check the complete graph of same-instance calls.
+    fn check_progress(&self) -> Result<()> {
+        fn calls(tests: &[Test], mut visit: impl FnMut(Id)) {
+            for op in tests {
+                match op {
+                    Test::Ref(n) | Test::Not(n) => visit(*n),
+                    Test::If(cond, yes, no) => {
+                        visit(*cond);
+                        for n in yes.iter().chain(no) {
+                            visit(*n);
+                        }
+                    }
+                    Test::Union(u) => {
+                        for n in u.indexed.values().flatten().chain(&u.fallback) {
+                            visit(*n);
+                        }
+                    }
+                    _ => {}
+                }
             }
+        }
+        // Topologically remove rules with no incoming calls. Any remaining
+        // cycle can recurse without descending into a child value.
+        let mut incoming = vec![0usize; self.rules.len()];
+        for tests in &self.rules {
+            calls(tests, |id| incoming[id] += 1);
+        }
+        let mut ready: Vec<_> = (0..incoming.len()).filter(|&i| incoming[i] == 0).collect();
+        while let Some(i) = ready.pop() {
+            calls(&self.rules[i], |id| {
+                incoming[id] -= 1;
+                if incoming[id] == 0 {
+                    ready.push(id);
+                }
+            });
+        }
+        if incoming.iter().any(|&n| n > 0) {
+            return Err("non-consuming reference cycle".into());
+        }
+        Ok(())
+    }
+
+    fn reference(&mut self, s: &str) -> Result<Id> {
+        // A $ref is a URI fragment. Decode it once before splitting the JSON
+        // Pointer and applying ~0 and ~1 to the individual tokens (RFC 6901 §6).
+        let fragment = s.strip_prefix('#').ok_or("expected local JSON pointer")?;
+        let pointer = if fragment.contains('%') {
+            Cow::Owned(
+                nimloth_xdm::uri::percent_decode(fragment).ok_or("invalid URI escape in $ref")?,
+            )
+        } else {
+            Cow::Borrowed(fragment)
+        };
+        if let Some(&id) = self.refs.get(pointer.as_ref()) {
             return Ok(id);
         }
         let mut v = self.root;
-        if s != "#" {
-            for part in s
-                .strip_prefix("#/")
+        if !pointer.is_empty() {
+            for part in pointer
+                .strip_prefix('/')
                 .ok_or("expected local JSON pointer")?
                 .split('/')
             {
-                let token = part.replace("~1", "/").replace("~0", "~");
                 v = match v {
-                    Value::Object(m) => m.get(&token),
-                    Value::Array(a) => token.parse::<usize>().ok().and_then(|i| a.get(i)),
+                    Value::Object(m) => pointer_key(part).and_then(|key| m.get(key.as_ref())),
+                    Value::Array(a) => array_index(part).and_then(|i| a.get(i)),
                     _ => None,
                 }
                 .ok_or_else(|| format!("unresolved reference {s}"))?;
             }
         }
-        self.refs.insert(s.into(), self.rules.len());
-        self.active.insert(s.into(), depth);
-        let id = self.build(v, depth)?;
-        self.active.remove(s);
-        Ok(id)
+        self.refs.insert(pointer.into_owned(), self.rules.len());
+        self.build(v)
     }
-    fn build(&mut self, v: &Value, depth: usize) -> Result<Id> {
+    fn build(&mut self, v: &Value) -> Result<Id> {
         let id = self.rules.len();
         self.rules.push(Vec::new());
         if let Value::Boolean(b) = v {
@@ -295,7 +347,7 @@ impl Compiler<'_> {
                 "$schema" | "$defs" | "definitions" | "title" | "description" | "default"
                 | "examples" | "$comment" | "readOnly" | "writeOnly" | "deprecated" | "format"
                 | "minContains" | "maxContains" | "then" | "else" => continue,
-                "$ref" => Test::Ref(self.reference(text(x)?, depth)?),
+                "$ref" => Test::Ref(self.reference(text(x)?)?),
                 "type" => {
                     let ts = if let Some(t) = string(x) {
                         vec![t.into()]
@@ -332,9 +384,9 @@ impl Compiler<'_> {
                 }
                 "const" => Test::Enum(vec![x.clone()]),
                 "pattern" => Test::Pattern(self.regex(text(x)?)?),
-                "items" => Test::Items(self.build(x, depth + 1)?),
+                "items" => Test::Items(self.build(x)?),
                 "contains" => Test::Contains(
-                    self.build(x, depth + 1)?,
+                    self.build(x)?,
                     m.get("minContains").map(count).transpose()?.unwrap_or(1),
                     m.get("maxContains").map(count).transpose()?,
                 ),
@@ -348,16 +400,12 @@ impl Compiler<'_> {
                         "required" => object.required = names(x)?,
                         "properties" => {
                             for (key, rule) in map(x)? {
-                                object
-                                    .fields
-                                    .insert(key.clone(), self.build(rule, depth + 1)?);
+                                object.fields.insert(key.clone(), self.build(rule)?);
                             }
                         }
                         "patternProperties" => {
                             for (key, rule) in map(x)? {
-                                object
-                                    .patterns
-                                    .push((self.regex(key)?, self.build(rule, depth + 1)?))
+                                object.patterns.push((self.regex(key)?, self.build(rule)?))
                             }
                         }
                         "propertyNames" => {
@@ -373,22 +421,22 @@ impl Compiler<'_> {
                                     opts.iter().filter_map(string).map(String::from).collect(),
                                 );
                             } else {
-                                object.names = Some(self.build(x, depth + 1)?)
+                                object.names = Some(self.build(x)?)
                             }
                         }
-                        _ => object.other = Some(self.build(x, depth + 1)?),
+                        _ => object.other = Some(self.build(x)?),
                     }
                     continue;
                 }
-                "not" => Test::Not(self.build(x, depth)?),
+                "not" => Test::Not(self.build(x)?),
                 "if" => Test::If(
-                    self.build(x, depth)?,
-                    m.get("then").map(|v| self.build(v, depth)).transpose()?,
-                    m.get("else").map(|v| self.build(v, depth)).transpose()?,
+                    self.build(x)?,
+                    m.get("then").map(|v| self.build(v)).transpose()?,
+                    m.get("else").map(|v| self.build(v)).transpose()?,
                 ),
                 "allOf" => {
                     for rule in arr(x)? {
-                        tests.push(Test::Ref(self.build(rule, depth)?))
+                        tests.push(Test::Ref(self.build(rule)?))
                     }
                     continue;
                 }
@@ -411,7 +459,7 @@ impl Compiler<'_> {
                         }
                     }
                     for rule in branches {
-                        let n = self.build(rule, depth)?;
+                        let n = self.build(rule)?;
                         // Each indexed branch has exactly one dispatch key. All keys
                         // present on the instance are visited, including collisions.
                         let key = rule
