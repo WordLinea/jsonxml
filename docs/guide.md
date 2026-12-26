@@ -11,13 +11,13 @@ Give it an XML Schema Definition (XSD) file to generate a **Draft 2020-12 JSON S
 Use Rust 1.88 or later. Add the library to your Rust project.
 
 ```sh
-cargo add jsonxml@0.1.5
+cargo add jsonxml@0.1.6
 ```
 
 To use the command line, install the binary from crates.io.
 
 ```sh
-cargo install jsonxml --version 0.1.5 --locked
+cargo install jsonxml --version 0.1.6 --locked
 ```
 
 ## Try a round trip
@@ -228,7 +228,9 @@ jsonxml filter shipment.schema.json < order.json
 | `to-xml [FILE.xsd [catalog.json]]` | Encode one tree and apply XSD validation when supplied. |
 | `filter FILE.schema.json` | Compile once and emit `true` or `false` for each line of JSON. |
 
-Single-document errors return a nonzero exit status. `filter` emits `false` for malformed JSON and continues with the next line.
+Single-document errors return a nonzero exit status. `filter` emits `false` for each line containing malformed JSON or invalid UTF-8 and continues with the next line.
+
+Local JSON Schema `$ref` fragments are percent-decoded once before resolving JSON Pointer escapes. In `#/$defs/a%20b` the key is `a b`. Buffer edit pointers use plain JSON Pointer syntax, so `/a%20b` selects the literal key `a%20b`.
 
 ## What each check covers
 
@@ -249,7 +251,7 @@ Use trusted schema files and catalogs. `Schema::from_path` resolves relative imp
 
 ## Compatibility
 
-The release build agreed with **41,176 of 41,389 eligible W3C XSD 1.1 expectations (99.49%)**. Four schemas were accepted against an invalid expectation, 104 were rejected against a valid expectation and 105 instances were blocked. Strict wildcard restrictions account for 195 of those 213 differences. See the [test breakdown and reproduction steps](https://github.com/WordLinea/jsonxml/blob/v0.1.5/reports/xsd11.md).
+The release build agreed with **41,176 of 41,389 eligible W3C XSD 1.1 expectations (99.49%)**. Four schemas were accepted against an invalid expectation, 104 were rejected against a valid expectation and 105 instances were blocked. Strict wildcard restrictions account for 195 of those 213 differences. See the [test breakdown and reproduction steps](https://github.com/WordLinea/jsonxml/blob/v0.1.6/reports/xsd11.md).
 
 This measures the XML engine. Separately, all 11,547 accepted single-document schemas expected to be valid produced a compilable JSON projection. A successful JSON check still needs a final XML check for XSD semantics.
 

@@ -1,4 +1,4 @@
-use super::{Index, needs_escape, parse, write_escaped, write_value};
+use super::{Index, array_index, needs_escape, parse, pointer_key, write_escaped, write_value};
 use crate::{Result, Value};
 use std::{
     borrow::Cow,
@@ -297,17 +297,22 @@ impl Children {
             let key = pointer_key(token)?;
             self.keys.get(key.as_ref()).copied()
         } else {
-            if (token.len() > 1 && token.starts_with('0'))
-                || !token.bytes().all(|b| b.is_ascii_digit())
-            {
-                return None;
-            }
-            token.parse().ok().filter(|&i| i < self.entries.len())
+            array_index(token).filter(|&i| i < self.entries.len())
         }
     }
 
     fn resize(&mut self, mut i: usize, delta: isize) {
-        self.entries[i].len = self.entries[i].len.checked_add_signed(delta).unwrap();
+        let entry = &mut self.entries[i];
+        let was_large = entry.len > DEFER_LIMIT;
+        entry.len = entry.len.checked_add_signed(delta).unwrap();
+        // A growing child may have left the queue while too large to defer.
+        if was_large
+            && entry.len <= DEFER_LIMIT
+            && matches!(entry.layout, Layout::Container(_))
+            && !self.recent.contains(&i)
+        {
+            self.remember(i);
+        }
         while let Some(slot) = self.entries.get_mut(i) {
             slot.partial = slot.partial.checked_add_signed(delta).unwrap();
             i |= i + 1;
@@ -324,21 +329,40 @@ fn encode_text(s: &str) -> Result<Cow<'_, str>> {
     Ok(Cow::Owned(escaped))
 }
 
-fn pointer_key(token: &str) -> Option<Cow<'_, str>> {
-    if !token.contains('~') {
-        return Some(Cow::Borrowed(token));
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shrinking_rows_rejoin_the_bounded_index_cache() -> Result<()> {
+        let rows = Value::Array(vec![parse(r#"{"label":"🦀"}"#)?; 129]);
+        check_shrinking_rows(JsonBuffer::new(&rows)?)?;
+        check_shrinking_rows(JsonBuffer::from_json(crate::stringify(&rows)?)?)
     }
-    let mut key = String::new();
-    let mut chars = token.chars();
-    while let Some(c) = chars.next() {
-        key.push(match c {
-            '~' => match chars.next()? {
-                '0' => '~',
-                '1' => '/',
-                _ => return None,
-            },
-            _ => c,
-        });
+
+    fn check_shrinking_rows(mut doc: JsonBuffer) -> Result<()> {
+        // Only the escaped representation exceeds the deferred indexing limit.
+        let large = "\u{1}".repeat(100);
+        for i in 0..129 {
+            doc.replace_text(&format!("/{i}/label"), 0..4, &large)?;
+        }
+        for i in 0..129 {
+            doc.replace_text(&format!("/{i}/label"), 0..large.len(), "雪")?;
+        }
+        let Layout::Container(root) = &doc.layout else {
+            panic!("expected an indexed array");
+        };
+        let expanded = root
+            .entries
+            .iter()
+            .filter(|entry| matches!(entry.layout, Layout::Container(_)))
+            .count();
+        assert!(expanded <= 64, "{expanded} expanded rows");
+        doc.replace_text("/0/label", 0..3, "first")?;
+        doc.replace_text("/128/label", 0..3, "last")?;
+        let result = parse(doc.as_str())?;
+        assert_eq!(result[0]["label"], Value::String("first".into()));
+        assert_eq!(result[128]["label"], Value::String("last".into()));
+        Ok(())
     }
-    Some(Cow::Owned(key))
 }

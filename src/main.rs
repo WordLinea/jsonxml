@@ -2,7 +2,7 @@
 use jsonxml::{Catalog, Result, Schema, Validator, parse, stringify, xml};
 use std::{
     env, fs,
-    io::{self, Read, Write},
+    io::{self, BufRead, Read, Write},
     process::ExitCode,
 };
 
@@ -60,8 +60,9 @@ fn run() -> Result<()> {
         "check" | "filter" => {
             let v = Validator::compile(&parse(&fs::read_to_string(args.get(1).ok_or(HELP)?)?)?)?;
             if cmd == "filter" {
-                for line in io::stdin().lines() {
-                    let accepted = parse(&line?).is_ok_and(|doc| v.is_valid(&doc));
+                for line in io::stdin().lock().split(b'\n') {
+                    let accepted = std::str::from_utf8(&line?)
+                        .is_ok_and(|s| parse(s).is_ok_and(|doc| v.is_valid(&doc)));
                     writeln!(out, "{accepted}")?;
                 }
             } else {

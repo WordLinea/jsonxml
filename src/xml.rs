@@ -32,32 +32,118 @@ pub fn from_str(input: &str) -> Result<Value> {
     Ok(Document::parse(input)?.to_value())
 }
 
-/// A parsed XML tree borrowing its source. Use [Self::to_json] for conversion
-/// or [Self::to_value] to edit the ordered tree.
-pub struct Document<'input>(roxmltree::Document<'input>);
+/// A parsed XML tree. The usual path borrows the input. Use [Self::to_json]
+/// for conversion or [Self::to_value] to edit the ordered tree.
+pub struct Document<'input>(Tree<'input>);
+
+enum Tree<'input> {
+    Borrowed(roxmltree::Document<'input>),
+    Resolved(nimloth_xdm::Node),
+}
 
 impl<'input> Document<'input> {
     /// Parse one XML document.
     pub fn parse(input: &'input str) -> Result<Self> {
-        Ok(Self(roxmltree::Document::parse(input)?))
+        use roxmltree::Error::{UnexpectedXmlUri, UnexpectedXmlnsUri, UnknownNamespace};
+        let parsed = roxmltree::Document::parse(input);
+        // roxmltree 0.20 loses p:xmlns by treating it as a default namespace,
+        // and misses the implicit xml binding on element names. Only ask the
+        // XSD engine's XML parser about these cases and ambiguous declarations.
+        // Other errors, including DTD rejection, stay on the original path.
+        let check = match &parsed {
+            Ok(doc) => needs_markup_check(doc),
+            Err(UnknownNamespace(prefix, _)) => prefix == "xml",
+            Err(UnexpectedXmlUri(_) | UnexpectedXmlnsUri(_)) => input.contains(":xmlns"),
+            Err(_) => false,
+        };
+        if !check {
+            return Ok(Self(Tree::Borrowed(parsed?)));
+        }
+        let checked = nimloth_xml::parse_str(input, &Default::default())?;
+        if let Ok(doc) = parsed
+            && !checked
+                .root()
+                .axis(nimloth_xdm::node::Axis::Descendant)
+                .any(|n| {
+                    n.attributes()
+                        .any(|a| a.name().is_some_and(|q| q.local_name() == "xmlns"))
+                })
+        {
+            return Ok(Self(Tree::Borrowed(doc)));
+        }
+        let root = checked
+            .root()
+            .children()
+            .find(|n| n.kind() == nimloth_xdm::NodeKind::Element)
+            .ok_or("missing XML element")?;
+        Ok(Self(Tree::Resolved(root)))
     }
 
     /// Build the same editable tree as [from_str].
     pub fn to_value(&self) -> Value {
-        Value::Array(vec![read(self.0.root_element())])
+        Value::Array(vec![match &self.0 {
+            Tree::Borrowed(doc) => read(doc.root_element()),
+            Tree::Resolved(root) => read_resolved(root.clone()),
+        }])
     }
 
-    /// Write compact ordered JSON directly from the XML tree.
+    /// Write compact ordered JSON, normally directly from the borrowed tree.
     pub fn to_json(&self) -> Result<String> {
+        let Tree::Borrowed(doc) = &self.0 else {
+            return json::stringify(&self.to_value());
+        };
         // Account for the JSON wrappers around short nodes as well as the text.
-        let input = self.0.input_text().len();
-        let overhead = self.0.descendants().len() * 12; // {"#text":""}
+        let input = doc.input_text().len();
+        let overhead = doc.descendants().len() * 12; // {"#text":""}
         let mut out = String::with_capacity(input + overhead.min(input));
         out.push('[');
-        write_element(&mut out, self.0.root_element(), &mut Vec::new())?;
+        write_element(&mut out, doc.root_element(), &mut Vec::new())?;
         out.push(']');
         Ok(out)
     }
+}
+
+// Allow the XML parser to distinguish invalid markup from valid XML 1.1
+// prefix undeclarations or a declaration with a newline after "<?xml".
+fn needs_markup_check(doc: &roxmltree::Document<'_>) -> bool {
+    let input = doc.input_text();
+    if input.strip_prefix("<?xml ").unwrap_or(input).contains("<?") {
+        for node in doc.descendants().filter(Node::is_pi) {
+            let pi = node.pi().unwrap();
+            let rest = &input[node.range()][2 + pi.target.len()..];
+            if !valid_pi_target(pi.target)
+                || (pi.value.is_some() && !rest.starts_with([' ', '\t', '\r', '\n']))
+            {
+                return true;
+            }
+        }
+    }
+    if !input.contains("xmlns") {
+        return false;
+    }
+    // Explicit xml bindings do not appear in roxmltree's namespace iterator.
+    if input.contains(":xmlns") || input.matches("xmlns:xml").nth(1).is_some() {
+        return true;
+    }
+    for node in doc.descendants().filter(Node::is_element) {
+        if !may_declare_namespaces(node) {
+            continue;
+        }
+        let mut default = false;
+        for ns in node.namespaces() {
+            match ns.name() {
+                None if default => return true,
+                None => default = true,
+                Some(_) if ns.uri().is_empty() => return true,
+                _ => {}
+            }
+        }
+    }
+    false
+}
+
+fn valid_pi_target(name: &str) -> bool {
+    !name.eq_ignore_ascii_case("xml") && ncname(name)
 }
 
 fn tag<'a>(node: Node<'a, '_>) -> &'a str {
@@ -67,8 +153,13 @@ fn tag<'a>(node: Node<'a, '_>) -> &'a str {
     }
     // The expanded name omits the original namespace prefix.
     let src = node.document().input_text();
-    src[node.range().start + 1..]
-        .split(|c: char| c.is_whitespace() || matches!(c, '>' | '/'))
+    source_name(&src[node.range().start + 1..])
+}
+
+// Only XML whitespace separates names. Other Unicode spaces can be name characters.
+fn source_name(source: &str) -> &str {
+    source
+        .split([' ', '\t', '\r', '\n', '=', '>', '/'])
         .next()
         .unwrap()
 }
@@ -88,8 +179,16 @@ fn may_declare_namespaces(node: Node<'_, '_>) -> bool {
 
 fn plain_attributes<'a>(node: Node<'a, '_>) -> impl ExactSizeIterator<Item = Attribute<'a>> {
     let src = node.document().input_text();
-    node.attributes()
-        .map(move |attr| (Cow::Borrowed(&src[attr.range_qname()]), attr.value()))
+    node.attributes().map(move |attr| {
+        // range_qname() stores a capped u16 length. Recover prefixed names
+        // from the full attribute range, which also preserves namespace aliases.
+        let key = if attr.namespace().is_some() {
+            source_name(&src[attr.range()])
+        } else {
+            attr.name()
+        };
+        (Cow::Borrowed(key), attr.value())
+    })
 }
 
 fn attributes<'a>(node: Node<'a, '_>) -> impl Iterator<Item = Attribute<'a>> {
@@ -113,15 +212,47 @@ fn attributes<'a>(node: Node<'a, '_>) -> impl Iterator<Item = Attribute<'a>> {
     namespaces.chain(plain_attributes(node))
 }
 
+fn instruction(target: &str, value: &str) -> Value {
+    obj([(
+        "#pi",
+        obj([("name", strval(target)), ("value", strval(value))]),
+    )])
+}
+
+fn read_resolved(node: nimloth_xdm::Node) -> Value {
+    use nimloth_xdm::NodeKind;
+    match node.kind() {
+        NodeKind::Text => return obj([("#text", strval(node.string_value()))]),
+        NodeKind::Comment => return obj([("#comment", strval(node.string_value()))]),
+        NodeKind::ProcessingInstruction => {
+            return instruction(node.name().unwrap().local_name(), &node.string_value());
+        }
+        NodeKind::Element => {}
+        _ => unreachable!("only elements and their children are visited"),
+    }
+    let mut attrs: Object = node
+        .attributes()
+        .map(|attr| {
+            (
+                format!("@_{}", attr.name().unwrap().lexical()),
+                strval(attr.string_value()),
+            )
+        })
+        .collect();
+    for (prefix, uri) in node.namespace_declarations() {
+        let key = prefix.map_or_else(|| "@_xmlns".into(), |p| format!("@_xmlns:{p}"));
+        attrs.insert(key, strval(uri));
+    }
+    ordered(
+        node.name().unwrap().lexical(),
+        attrs,
+        node.children().map(read_resolved),
+    )
+}
+
 fn read(node: Node<'_, '_>) -> Value {
     if let Some(pi) = node.pi() {
-        return obj([(
-            "#pi",
-            obj([
-                ("name", strval(pi.target)),
-                ("value", strval(pi.value.unwrap_or_default())),
-            ]),
-        )]);
+        return instruction(pi.target, pi.value.unwrap_or_default());
     }
     if !node.is_element() {
         let key = if node.is_comment() {
@@ -134,11 +265,12 @@ fn read(node: Node<'_, '_>) -> Value {
     let attrs: Object = attributes(node)
         .map(|(key, value)| (format!("@_{key}"), strval(value)))
         .collect();
+    ordered(tag(node).into(), attrs, node.children().map(read))
+}
+
+fn ordered(name: String, attrs: Object, children: impl Iterator<Item = Value>) -> Value {
     let mut result = Object::new();
-    result.insert(
-        tag(node).into(),
-        Value::Array(node.children().map(read).collect()),
-    );
+    result.insert(name, Value::Array(children.collect()));
     if !attrs.is_empty() {
         result.insert(":@".into(), Value::Object(attrs));
     }
@@ -290,12 +422,11 @@ fn element<'a>(
                     .get::<Object>()
                     .ok_or("expected processing instruction")?;
                 let key = pi.get("name").and_then(string).ok_or("missing PI name")?;
-                let data = pi.get("value").and_then(string).unwrap_or("");
-                if !ncname(key)
-                    || key.eq_ignore_ascii_case("xml")
-                    || data.contains("?>")
-                    || !data.chars().all(xml_char)
-                {
+                let data = match pi.get("value") {
+                    Some(value) => string(value).ok_or("expected processing instruction text")?,
+                    None => "",
+                };
+                if !valid_pi_target(key) || data.contains("?>") || !data.chars().all(xml_char) {
                     return Err("invalid XML processing instruction".into());
                 }
                 out.push_str("<?");

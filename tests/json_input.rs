@@ -1,6 +1,27 @@
 use jsonxml::{JsonBuffer, Value, parse, stringify};
 
 #[test]
+fn unicode_escapes_require_four_consecutive_hex_digits() -> jsonxml::Result<()> {
+    for input in [r#""\u00 41""#, r#"{"\u 0041":1}"#, r#""\\\u00 41""#] {
+        assert!(parse(input).is_err(), "{input}");
+        assert!(JsonBuffer::from_json(input.into()).is_err(), "{input}");
+    }
+    assert_eq!(
+        parse(r#""\\u00 41\u0041""#)?,
+        Value::String(r"\u00 41A".into())
+    );
+    Ok(())
+}
+
+#[test]
+fn edit_pointers_treat_percent_signs_literally() -> jsonxml::Result<()> {
+    let mut doc = JsonBuffer::from_json(r#"{"a b":1,"a%20b":2}"#.into())?;
+    doc.replace("/a%20b", &Value::Null)?;
+    assert_eq!(doc.as_str(), r#"{"a b":1,"a%20b":null}"#);
+    Ok(())
+}
+
+#[test]
 fn owned_input_keeps_its_allocation_and_untouched_tokens() -> jsonxml::Result<()> {
     let source = String::from(" \n{ \"z\": 1.20e+4, \"a\" : [ 0, -0, 123456789012345678901 ] }\t");
     let ptr = source.as_ptr();

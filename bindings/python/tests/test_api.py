@@ -3,7 +3,8 @@ from pathlib import Path
 
 from jsonxml import Schema, to_json, to_xml
 
-XSD = (Path(__file__).resolve().parents[2] / "paragraph.xsd").read_text(encoding="utf-8")
+DATA = Path(__file__).resolve().parents[3] / "tests" / "data"
+XSD = (DATA / "paragraph.xsd").read_text(encoding="utf-8")
 XML = '<p id="007">往 <b>东</b> 飞 🐦</p>'
 
 

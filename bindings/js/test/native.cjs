@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 const addon = require(resolve(process.argv[2]));
-const xsd = readFileSync(resolve(__dirname, "../../paragraph.xsd"), "utf8");
+const xsd = readFileSync(resolve(__dirname, "../../../tests/data/paragraph.xsd"), "utf8");
 const schema = new addon.Schema(xsd);
 const xml = '<p id="007">往 <b>东</b> 飞 🐦</p>';
 const json = addon.toJson(xml);

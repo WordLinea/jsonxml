@@ -41,3 +41,12 @@ test("oversized documents and missing inputs are rejected", () => {
   assert.throws(() => execute(engine, { mode: "convert", direction: "xml", input: " " }), /Add a document/);
   assert.throws(() => execute(engine, { mode: "validate", input: "<p/>", xsd: "" }), /Add an XSD/);
 });
+
+test("unpaired surrogates are rejected before the Wasm conversion", () => {
+  const convert = (input) => execute(engine, { mode: "convert", direction: "xml", input });
+  assert.throws(() => convert("<p>\ud800</p>"), /surrogate/);
+  assert.throws(() => execute(engine, {
+    mode: "validate", input: "<p/>", xsd: "<schema>\udfff</schema>",
+  }), /surrogate/);
+  assert.equal(JSON.parse(convert("<p>🐦\ufffd</p>"))[0].p[0]["#text"], "🐦\ufffd");
+});

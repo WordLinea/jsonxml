@@ -1,6 +1,6 @@
 //! Validate a UTF-8 document and collect byte ranges without building a Value tree.
 use super::{Children, DEFER_LIMIT, Layout, needs_escape};
-use crate::{Result, Value, parse};
+use crate::{Result, Value, json::unicode_unit, parse};
 use std::ops::Range;
 
 pub(super) fn whitespace(c: char) -> bool {
@@ -133,15 +133,9 @@ impl<'a> Cursor<'a> {
     }
 
     fn code_unit(&mut self) -> Result<u16> {
-        let hex = self
-            .text
-            .get(self.pos..self.pos + 4)
-            .ok_or("short Unicode escape")?;
-        if !hex.as_bytes().iter().all(u8::is_ascii_hexdigit) {
-            return Err("invalid Unicode escape".into());
-        }
+        let unit = unicode_unit(&self.text[self.pos..])?;
         self.pos += 4;
-        Ok(u16::from_str_radix(hex, 16)?)
+        Ok(unit)
     }
 
     fn unicode_len(&mut self) -> Result<usize> {
