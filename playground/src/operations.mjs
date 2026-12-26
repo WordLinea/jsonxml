@@ -1,6 +1,10 @@
 export const MAX_BYTES = 2 * 1024 * 1024;
+const unpairedSurrogate = /[\uD800-\uDFFF]/u;
 
 export function execute(engine, { mode, direction, input, xsd }) {
+  if (unpairedSurrogate.test(input) || unpairedSurrogate.test(xsd || "")) {
+    throw new Error("Unpaired surrogate in document or schema.");
+  }
   const encoder = new TextEncoder();
   if (encoder.encode(input).length + encoder.encode(xsd || "").length > MAX_BYTES) {
     throw new Error("This playground accepts up to 2 MB of input and schema combined. Use the library or CLI for larger documents.");

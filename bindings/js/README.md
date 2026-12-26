@@ -3,6 +3,9 @@
 Edit XML as ordered JSON in Node.js and browsers. Text nodes and elements
 share an array, so inline markup stays in place when you change the text.
 
+Pass XML and XSD as JavaScript strings. Unpaired UTF-16 surrogates cause
+an error before conversion to UTF-8.
+
 [Guide](https://github.com/WordLinea/jsonxml/blob/main/docs/guide.md) · [Source](https://github.com/WordLinea/jsonxml) · [License](https://github.com/WordLinea/jsonxml/blob/main/LICENSE)
 
 ```sh

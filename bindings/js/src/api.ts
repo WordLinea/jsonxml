@@ -29,16 +29,23 @@ export interface Schema {
   toXml(tree: Tree): string;
 }
 
+// UTF-8 conversion would silently replace unpaired UTF-16 surrogates with U+FFFD.
+function xmlString(input: string): string {
+  if (typeof input !== "string") throw new TypeError("Expected an XML string");
+  if (/[\uD800-\uDFFF]/u.test(input)) throw new TypeError("Unpaired surrogate in XML");
+  return input;
+}
+
 export function bind(core: Core) {
   const Schema: new (xsd: string) => Schema = class {
     #inner;
 
     constructor(xsd: string) {
-      this.#inner = new core.Schema(xsd);
+      this.#inner = new core.Schema(xmlString(xsd));
     }
 
     validate(xml: string): void {
-      this.#inner.validate(xml);
+      this.#inner.validate(xmlString(xml));
     }
 
     jsonSchema(): Record<string, unknown> {
@@ -51,7 +58,7 @@ export function bind(core: Core) {
   };
   return {
     Schema,
-    toJson: (xml: string): Tree => JSON.parse(core.toJson(xml)),
+    toJson: (xml: string): Tree => JSON.parse(core.toJson(xmlString(xml))),
     toXml: (tree: Tree): string => core.toXml(JSON.stringify(tree)),
   };
 }

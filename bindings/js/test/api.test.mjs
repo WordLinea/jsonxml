@@ -31,5 +31,22 @@ for (const [name, api] of Object.entries({ node, web })) {
     assert.throws(() => api.toJson("<p>"));
     assert.throws(() => api.toXml([]), /one root/);
     assert.throws(() => new api.Schema("<"));
+    assert.throws(() => api.toJson(new String("<p/>")), TypeError);
+  });
+
+  test(`${name} rejects unpaired surrogates before UTF-8 conversion`, () => {
+    const schema = new api.Schema(xsd);
+    for (const unit of ["\ud800", "\udfff"]) {
+      const xml = `<p><b>${unit}</b></p>`;
+      assert.throws(() => api.toJson(xml), /surrogate/);
+      assert.throws(() => schema.validate(xml), /surrogate/);
+      const tree = [{ p: [{ b: [{ "#text": unit }] }] }];
+      assert.throws(() => api.toXml(tree));
+      assert.throws(() => schema.toXml(tree));
+      const invalidXsd = xsd.replace("<xs:sequence>", `<!--${unit}--><xs:sequence>`);
+      assert.throws(() => new api.Schema(invalidXsd), /surrogate/);
+    }
+    const valid = "<p><b>🐦\ufffd</b></p>";
+    assert.equal(schema.toXml(api.toJson(valid)), valid);
   });
 }
