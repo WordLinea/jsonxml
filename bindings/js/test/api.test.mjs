@@ -4,7 +4,7 @@ import test from "node:test";
 import * as node from "jsonxml-rs";
 import * as web from "jsonxml-rs/web";
 
-const xsd = readFileSync(new URL("../../paragraph.xsd", import.meta.url), "utf8");
+const xsd = readFileSync(new URL("../../../tests/data/paragraph.xsd", import.meta.url), "utf8");
 const input = '<p id="007">往 <b>东</b> 飞 🐦</p>';
 await web.init(readFileSync(new URL("../wasm/jsonxml_bg.wasm", import.meta.url)));
 
