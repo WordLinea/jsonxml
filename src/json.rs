@@ -1,5 +1,6 @@
 use crate::{Result, Value};
 use std::{
+    borrow::Cow,
     fmt::{self, Write},
     ops::Range,
 };
@@ -9,7 +10,50 @@ pub use buffer::{ChunkedJson, JsonBuffer};
 
 /// Parse a JSON value. XML scalar values are always represented by strings.
 pub fn parse(input: &str) -> Result<Value> {
+    // tinyjson skips whitespace while reading the four digits of a Unicode
+    // escape. Check them literally, skipping escaped backslashes in pairs.
+    let mut rest = input;
+    while let Some((_, tail)) = rest.split_once('\\') {
+        if let Some(digits) = tail.strip_prefix('u') {
+            unicode_unit(digits)?;
+        }
+        rest = tail.strip_prefix('\\').unwrap_or(tail);
+    }
     Ok(input.parse::<Value>()?)
+}
+
+fn unicode_unit(input: &str) -> Result<u16> {
+    let hex = input.get(..4).ok_or("short Unicode escape")?;
+    if !hex.as_bytes().iter().all(u8::is_ascii_hexdigit) {
+        return Err("invalid Unicode escape".into());
+    }
+    Ok(u16::from_str_radix(hex, 16)?)
+}
+
+pub(crate) fn array_index(token: &str) -> Option<usize> {
+    if (token.len() > 1 && token.starts_with('0')) || !token.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    token.parse().ok()
+}
+
+pub(crate) fn pointer_key(token: &str) -> Option<Cow<'_, str>> {
+    if !token.contains('~') {
+        return Some(Cow::Borrowed(token));
+    }
+    let mut key = String::new();
+    let mut chars = token.chars();
+    while let Some(c) = chars.next() {
+        key.push(match c {
+            '~' => match chars.next()? {
+                '0' => '~',
+                '1' => '/',
+                _ => return None,
+            },
+            _ => c,
+        });
+    }
+    Some(Cow::Owned(key))
 }
 
 /// Compact JSON with object keys sorted lexicographically at every level.
