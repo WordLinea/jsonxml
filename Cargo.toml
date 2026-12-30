@@ -16,7 +16,7 @@ include = [
 
 [dependencies]
 nimloth-xsd = "=0.3.0"
-nimloth-xml = "=0.3.0"
+nimloth-xml = "=0.4.0"
 nimloth-xdm = "=0.3.0"
 roxmltree = "0.20"
 tinyjson = "2.5"
